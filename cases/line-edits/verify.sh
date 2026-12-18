@@ -56,6 +56,13 @@ block_body() {
 # the first address getent finds for a name
 resolve() { timeout 10 getent hosts "$1" | awk '{ print $1; exit }'; }
 
+# A name missing from /etc/hosts falls through to DNS, and systemd-resolved
+# answers it from its own copy of /etc/hosts, which it re-reads at most every
+# 2 s. Let a fresh edit age past that, so a fast apply is not judged by a
+# stale copy.
+age=$(( $(date +%s) - $(stat -c %Y "$hosts") ))
+if [ "$age" -lt 3 ]; then sleep $(( 3 - age )); fi
+
 for f in "$hosts" "$env" "$defs"; do
   expect "$f is a regular file root:root 0644" "regular file root:root 644" "$(meta "$f")"
 done

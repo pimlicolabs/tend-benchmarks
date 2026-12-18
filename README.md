@@ -19,6 +19,12 @@ Runs page compares runs. Only tend's builds change between such runs: the
 implementations, droplet sizes and the other tools' versions are pinned in
 this repository.
 
+When a tend release adds a resource that replaces a workaround here (the
+gaps on the overview page list them), update the tend implementation in a
+commit of its own and re-run. Each run records the commit of this repository
+it ran from, shown on the Runs page, so runs before and after the change
+are not mistaken for the same comparison.
+
 ## What is measured
 
 Every case has a **v1** config, a **v2** (v1 edited later, always removing
