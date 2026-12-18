@@ -13,18 +13,28 @@ SSH_CONFIG = os.path.join(STATE, "ssh", "config")
 def write_ssh_config(path=SSH_CONFIG, key=KEY):
     """The one ssh client config every tool is pointed at (ssh -F), so that
     they all connect the same way: same key, no host key checks."""
+    content = (
+        "Host *\n"
+        f"  IdentityFile {key}\n"
+        "  IdentitiesOnly yes\n"
+        "  StrictHostKeyChecking no\n"
+        "  UserKnownHostsFile /dev/null\n"
+        "  LogLevel ERROR\n"
+        "  ConnectTimeout 15\n"
+        "  ServerAliveInterval 15\n"
+    )
+    try:
+        with open(path) as f:
+            if f.read() == content:
+                return path
+    except FileNotFoundError:
+        pass
+    # Several runs share this file: replace it atomically.
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(
-            "Host *\n"
-            f"  IdentityFile {key}\n"
-            "  IdentitiesOnly yes\n"
-            "  StrictHostKeyChecking no\n"
-            "  UserKnownHostsFile /dev/null\n"
-            "  LogLevel ERROR\n"
-            "  ConnectTimeout 15\n"
-            "  ServerAliveInterval 15\n"
-        )
+    tmp = f"{path}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        f.write(content)
+    os.replace(tmp, path)
     return path
 
 

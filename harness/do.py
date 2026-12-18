@@ -12,8 +12,8 @@ DEV_TAG = "tend-bench-dev"
 KEY_NAME = "tend-bench"
 
 
-def doctl(*args):
-    p = subprocess.run(["doctl", *args, "-o", "json"], text=True, capture_output=True)
+def doctl(*args, timeout=1200):
+    p = subprocess.run(["doctl", *args, "-o", "json"], text=True, capture_output=True, timeout=timeout)
     if p.returncode != 0:
         raise RuntimeError(f"doctl {' '.join(args)}: {p.stderr.strip() or p.stdout.strip()}")
     out = p.stdout.strip()
@@ -21,7 +21,9 @@ def doctl(*args):
 
 
 def _summary(d):
-    ip = next((n["ip_address"] for n in d["networks"]["v4"] if n["type"] == "public"), "")
+    # a droplet still being created or rebuilt has no networks yet
+    nets = (d.get("networks") or {}).get("v4") or []
+    ip = next((n["ip_address"] for n in nets if n["type"] == "public"), "")
     return {"id": d["id"], "name": d["name"], "ip": ip, "status": d["status"],
             "size": d["size_slug"], "tags": d.get("tags") or []}
 
@@ -73,4 +75,14 @@ def rebuild(droplet_id):
 
 def delete(droplet_id):
     subprocess.run(["doctl", "compute", "droplet", "delete", str(droplet_id), "--force"],
-                   check=True, capture_output=True)
+                   check=True, capture_output=True, timeout=300)
+
+
+def image_info():
+    """The image the slug in bench.json points at today: slugs move to new builds."""
+    try:
+        d = doctl("compute", "image", "get", config()["image"], timeout=60)[0]
+        return {"slug": config()["image"], "id": d["id"], "name": d.get("name"),
+                "created": d.get("created_at")}
+    except Exception as e:
+        return {"slug": config()["image"], "error": str(e)}

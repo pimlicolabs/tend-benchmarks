@@ -121,6 +121,12 @@ def cmd_run(a):
     run.main(a)
 
 
+def cmd_collect(a):
+    from . import run
+    r = run.collect(a.run)
+    print(f"{len(r['scenarios'])} scenarios in {a.run}/results.json")
+
+
 def cmd_site(a):
     from . import site
     site.main(a)
@@ -202,8 +208,13 @@ def main(argv=None):
     s.add_argument("--tend-ref", help="git ref of tend to benchmark (default: bench.json)")
     s.add_argument("--tend-repo", help="path of the tend repository (default: bench.json)")
     s.add_argument("--label", help="run label, e.g. tend-v0.3.0")
+    s.add_argument("--pool-size", type=int, help="targets per tool (default: bench.json)")
     s.add_argument("--keep", action="store_true", help="keep the droplets afterwards")
     s.set_defaults(f=cmd_run)
+
+    s = sub.add_parser("collect", help="rebuild a run's results.json from its scenario files")
+    s.add_argument("run", help="results/<run-id>")
+    s.set_defaults(f=cmd_collect)
 
     s = sub.add_parser("site", help="build the results web app into web/dist/")
     s.set_defaults(f=cmd_site)
