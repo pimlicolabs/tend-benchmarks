@@ -308,7 +308,7 @@ function caseView(id) {
       ${j ? `<p style="margin:8px 0"><strong>Declarative: ${esc(j.score)}/5.</strong> ${esc(j.rationale)}</p>` : ''}
       ${(n.gaps || []).length ? `<p class="note" style="margin-top:8px">Missing building blocks</p><ul class="plain">${n.gaps.map(g => `<li><strong>${esc(g.missing)}</strong> — ${esc(g.workaround)}</li>`).join('')}</ul>` : ''}
       ${(n.limitations || []).length ? `<p class="note" style="margin-top:8px">Limitations</p><ul class="plain">${n.limitations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      ${n.notes ? `<p class="note" style="margin-top:8px">Implementer's notes, written before the fairness review${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</p><p style="font-size:14px">${esc(n.notes)}</p>` : ''}
+      ${n.notes ? `<details class="inline"><summary>Implementer's notes, written before the fairness review${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</summary><p style="font-size:14px;white-space:pre-line">${esc(n.notes)}</p></details>` : ''}
       ${(n.review || []).length ? `<p class="note" style="margin-top:8px">Fairness review (changes listed here are in the code shown)</p><ul class="plain">${n.review.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     </div>`;
   }).join('');

@@ -9,10 +9,10 @@ Per case, tool and version:
                (pyinfra): the steps a reader has to follow
   escapes      units that run arbitrary shell: tend exec, Ansible
                command/shell/raw/script, pyinfra server.shell/script
-  removals     units whose job is to remove something (Ansible state: absent
-               or ufw delete, pyinfra present=False; for tend, exec blocks whose
-               command removes something, since its resources remove
-               themselves when they leave the config)
+  removals     units whose job is to remove something: Ansible state: absent
+               or delete: true, pyinfra present=False, and in every tool a
+               shell escape hatch whose command removes something (tend's
+               resources remove themselves when they leave the config)
 and per case and tool: the size of the v1 -> v2 edit (lines added + removed)
 and removal_steps_added, the removal units v2 has beyond v1's.
 """
@@ -122,8 +122,10 @@ TEND_BLOCK = re.compile(r'^([a-z_]+)\s+"([^"]+)"\s*\{', re.M)
 TEND_NON_RESOURCES = {"variable", "output"}
 
 
-REMOVAL_CMD = re.compile(r"\b(rm|rmdir|userdel|deluser|delgroup|groupdel|gpasswd\s+-d|apt-get\s+(remove|purge)|"
-                         r"remove|purge|delete|drop|disable)\b", re.I)
+# A shell command whose job is to remove something, in any tool.
+REMOVAL_PATTERN = (r"\b(rm|rmdir|userdel|deluser|delgroup|groupdel|gpasswd\s+-d|apt-get\s+(remove|purge)|"
+                   r"remove|purge|delete|drop|disable)\b")
+REMOVAL_CMD = re.compile(REMOVAL_PATTERN, re.I)
 
 
 def _tend_blocks(text):
@@ -154,7 +156,8 @@ def _tend_units(texts):
 
 
 ANSIBLE_SCRIPT = r"""
-import json, sys, yaml
+import json, re, sys, yaml
+REMOVAL_CMD = re.compile(sys.argv[1], re.I)
 KEYWORDS = {"name","when","loop","with_items","with_dict","with_fileglob","register","notify","become",
   "become_user","vars","tags","changed_when","failed_when","no_log","ignore_errors","until","retries",
   "delay","loop_control","environment","args","listen","check_mode","diff","delegate_to","run_once",
@@ -180,12 +183,15 @@ def walk(tasks, acc):
         short = m.split(".")[-1]
         if short in ESC:
             acc["escapes"] += 1
+            if REMOVAL_CMD.search(json.dumps(t[m])):
+                acc["removals"] += 1
         args = t[m] if isinstance(t[m], dict) else {}
-        if str(args.get("state", "")).lower() in ("absent", "removed") or args.get("delete") is True:
+        if (str(args.get("state", "")).lower() in ("absent", "removed") or args.get("delete") is True
+                or re.search(r"(^|_)(remove|delete|absent)($|_)", short)):
             acc["removals"] += 1
         acc["modules"][m] = acc["modules"].get(m, 0) + 1
 acc = {"units": 0, "escapes": 0, "removals": 0, "modules": {}}
-for path in sys.argv[1:]:
+for path in sys.argv[2:]:
     docs = yaml.safe_load(open(path)) or []
     for play in docs if isinstance(docs, list) else []:
         if not isinstance(play, dict):
@@ -200,7 +206,7 @@ print(json.dumps(acc))
 
 def _ansible_units(paths):
     py = os.path.join(TOOLS, f"ansible-{config()['tools']['ansible']['version']}", "bin", "python")
-    p = subprocess.run([py, "-c", ANSIBLE_SCRIPT, *paths], text=True, capture_output=True)
+    p = subprocess.run([py, "-c", ANSIBLE_SCRIPT, REMOVAL_PATTERN, *paths], text=True, capture_output=True)
     if p.returncode != 0:
         return {"units": None, "escapes": None, "removals": None, "error": p.stderr[-500:]}
     return json.loads(p.stdout)
@@ -227,7 +233,12 @@ def _pyinfra_units(texts):
                 units += 1
                 key = (n.func.value.id, n.func.attr)
                 ops[".".join(key)] = ops.get(".".join(key), 0) + 1
-                escapes += key in PYINFRA_ESC
+                if key in PYINFRA_ESC:
+                    escapes += 1
+                    # a shell command whose job is to remove something
+                    strs = [x.value for x in ast.walk(n) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+                    if any(REMOVAL_CMD.search(x) for x in strs):
+                        removals += 1
                 for kw in n.keywords:
                     if kw.arg == "present" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
                         removals += 1
