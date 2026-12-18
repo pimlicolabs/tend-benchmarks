@@ -1,0 +1,217 @@
+"""./bench: the benchmark's command line. Run ./bench -h for the commands."""
+import argparse
+import json
+import os
+import sys
+
+from . import do, scenario, ssh, targets, tools
+from .paths import case_meta, impl_dir, list_cases
+
+
+def _dev(name):
+    return name if name.startswith("tb-dev-") else f"tb-dev-{name}"
+
+
+def cmd_tools_install(a):
+    ssh.write_ssh_config()
+    names = [a.tool] if a.tool else tools.TOOL_NAMES
+    for n in names:
+        t = tools.get(n)
+        info = t.install(ref=a.tend_ref, repo=a.tend_repo) if n == "tend" else t.install()
+        print(n, json.dumps(info))
+
+
+def cmd_dev(a):
+    name = _dev(a.name) if a.name else None
+    if a.action == "list":
+        for d in do.list_droplets(do.DEV_TAG):
+            print(d["name"], d["ip"], d["status"])
+        return
+    if a.action == "up":
+        d = targets.create(name, tag=do.DEV_TAG)
+        print(d["ip"])
+        return
+    d = do.find(name, do.DEV_TAG)
+    if d is None:
+        sys.exit(f"no dev droplet {name}; ./bench dev up {a.name}")
+    if a.action == "ip":
+        print(d["ip"])
+    elif a.action == "reset":
+        targets.reset(d)
+        print(d["ip"])
+    elif a.action == "down":
+        do.delete(d["id"])
+        print(f"deleted {name}")
+
+
+def _host(h):
+    """A dev droplet name or an address."""
+    if h[0].isdigit():
+        return h
+    d = do.find(_dev(h), do.DEV_TAG)
+    if d is None:
+        sys.exit(f"no dev droplet {h}")
+    return d["ip"]
+
+
+def cmd_apply(a, kind):
+    ssh.write_ssh_config()
+    t = tools.get(a.tool)
+    r = getattr(t, kind)(impl_dir(a.case, a.tool, a.version), [_host(a.host)], 1800)
+    print(r["output"])
+    print(f"[bench] {kind}: ok={r['ok']} exit={r['exit']} seconds={r['seconds']:.1f} changes={r['changes']}")
+    sys.exit(0 if r["ok"] else 1)
+
+
+def cmd_verify(a):
+    r = scenario.verify(a.case, a.version, _host(a.host))
+    print("PASS" if r["ok"] else "FAIL\n" + "\n".join(r["failures"]))
+    sys.exit(0 if r["ok"] else 1)
+
+
+def cmd_drift(a):
+    ok, out = scenario.drift(a.case, _host(a.host))
+    print(out)
+    sys.exit(0 if ok else 1)
+
+
+def cmd_scenario(a):
+    ssh.write_ssh_config()
+    hosts = [_host(h) for h in a.hosts.split(",")]
+    if a.reset:
+        for h in a.hosts.split(","):
+            targets.reset(do.find(_dev(h), do.DEV_TAG))
+    r = scenario.Scenario(a.tool, a.case, hosts, logdir=a.logdir).run()
+    r["summary"] = scenario.summarize(r)
+    if a.json:
+        with open(a.json, "w") as f:
+            f.write(scenario.dump(r))
+    print(json.dumps(r["summary"], indent=2))
+    sys.exit(0 if all(r["summary"].values()) else 1)
+
+
+def cmd_ssh(a):
+    ssh.write_ssh_config()
+    p = ssh.ssh(targets.dest(_host(a.host)), " ".join(a.command) or "bash -l", capture=False, check=False)
+    sys.exit(p.returncode)
+
+
+def cmd_run_script(a):
+    """Run a script file on a host as root: ./bench sh HOST FILE [ARGS...]"""
+    with open(a.file) as f:
+        body = f.read()
+    p = ssh.ssh(targets.dest(_host(a.host)), "sudo bash -s -- " + " ".join(a.args), input=body,
+                capture=False, check=False)
+    sys.exit(p.returncode)
+
+
+def cmd_cases(a):
+    for c in list_cases():
+        m = case_meta(c)
+        print(f"{c:18} {m.get('title', '')}")
+
+
+def cmd_static(a):
+    from . import static
+    static.main(a)
+
+
+def cmd_run(a):
+    from . import run
+    run.main(a)
+
+
+def cmd_site(a):
+    from . import site
+    site.main(a)
+
+
+def cmd_infra_down(a):
+    for tag in ([do.TAG, do.DEV_TAG] if a.all else [do.TAG]):
+        for d in do.list_droplets(tag):
+            do.delete(d["id"])
+            print("deleted", d["name"])
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="bench", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("tools", help="install the pinned tool versions under .tools/")
+    s.add_argument("action", choices=["install"])
+    s.add_argument("--tool", choices=tools.TOOL_NAMES)
+    s.add_argument("--tend-ref", help="git ref of the tend repository to build (default: bench.json)")
+    s.add_argument("--tend-repo", help="path of the tend repository (default: bench.json)")
+    s.set_defaults(f=cmd_tools_install)
+
+    s = sub.add_parser("dev", help="authoring droplets (tag tend-bench-dev): up, reset, ip, down, list")
+    s.add_argument("action", choices=["up", "reset", "ip", "down", "list"])
+    s.add_argument("name", nargs="?")
+    s.set_defaults(f=cmd_dev)
+
+    for kind in ("apply", "check"):
+        s = sub.add_parser(kind, help=f"{kind} one implementation on one host, from this machine")
+        s.add_argument("tool", choices=tools.TOOL_NAMES)
+        s.add_argument("case")
+        s.add_argument("version", choices=["v1", "v2"])
+        s.add_argument("host", help="dev droplet name or address")
+        s.set_defaults(f=lambda a, k=kind: cmd_apply(a, k))
+
+    s = sub.add_parser("verify", help="run a case's verify.sh on a host")
+    s.add_argument("case")
+    s.add_argument("version", choices=["v1", "v2"])
+    s.add_argument("host")
+    s.set_defaults(f=cmd_verify)
+
+    s = sub.add_parser("drift", help="run a case's drift.sh on a host")
+    s.add_argument("case")
+    s.add_argument("host")
+    s.set_defaults(f=cmd_drift)
+
+    s = sub.add_parser("scenario", help="run the full benchmark scenario for one tool and case")
+    s.add_argument("tool", choices=tools.TOOL_NAMES)
+    s.add_argument("case")
+    s.add_argument("hosts", help="dev droplet name(s) or address(es), comma-separated")
+    s.add_argument("--reset", action="store_true", help="rebuild the dev droplet(s) first")
+    s.add_argument("--json", help="write the full result here")
+    s.add_argument("--logdir", help="write each step's tool output here")
+    s.set_defaults(f=cmd_scenario)
+
+    s = sub.add_parser("ssh", help="run a command on a host as bench (no command: a shell)")
+    s.add_argument("host")
+    s.add_argument("command", nargs=argparse.REMAINDER)
+    s.set_defaults(f=cmd_ssh)
+
+    s = sub.add_parser("sh", help="run a local script file on a host as root")
+    s.add_argument("host")
+    s.add_argument("file")
+    s.add_argument("args", nargs="*")
+    s.set_defaults(f=cmd_run_script)
+
+    s = sub.add_parser("cases", help="list the cases")
+    s.set_defaults(f=cmd_cases)
+
+    s = sub.add_parser("static", help="static metrics of every implementation (lines, escapes, diff)")
+    s.add_argument("--out", help="write JSON here (default: print)")
+    s.set_defaults(f=cmd_static)
+
+    s = sub.add_parser("run", help="benchmark run on controller and target droplets")
+    s.add_argument("--cases", help="comma-separated (default: all)")
+    s.add_argument("--tools", help="comma-separated (default: all)")
+    s.add_argument("--reps", type=int, help="repetitions per case (default: bench.json)")
+    s.add_argument("--tend-ref", help="git ref of tend to benchmark (default: bench.json)")
+    s.add_argument("--tend-repo", help="path of the tend repository (default: bench.json)")
+    s.add_argument("--label", help="run label, e.g. tend-v0.3.0")
+    s.add_argument("--keep", action="store_true", help="keep the droplets afterwards")
+    s.set_defaults(f=cmd_run)
+
+    s = sub.add_parser("site", help="build the results web app into web/dist/")
+    s.set_defaults(f=cmd_site)
+
+    s = sub.add_parser("infra", help="delete benchmark droplets")
+    s.add_argument("action", choices=["down"])
+    s.add_argument("--all", action="store_true", help="also delete authoring (dev) droplets")
+    s.set_defaults(f=cmd_infra_down)
+
+    a = p.parse_args(argv)
+    return a.f(a) or 0

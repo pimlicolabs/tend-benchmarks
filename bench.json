@@ -1,0 +1,15 @@
+{
+  "region": "fra1",
+  "image": "ubuntu-24-04-x64",
+  "target_size": "s-1vcpu-2gb",
+  "controller_size": "s-1vcpu-2gb",
+  "pool_size": 3,
+  "reps": 3,
+  "fleet_hosts": 3,
+  "step_timeout": 1800,
+  "tools": {
+    "tend": {"repo": "~/tend", "ref": "main"},
+    "ansible": {"package": "ansible", "version": "15.1.0", "python": "3.13"},
+    "pyinfra": {"package": "pyinfra", "version": "3.11.3", "python": "3.13"}
+  }
+}

@@ -1,0 +1,6 @@
+.state/
+.tools/
+__pycache__/
+*.pyc
+results/*/logs/
+web/dist/
