@@ -1,0 +1,26 @@
+# Lines and a block of our own in files the distribution owns: the rest of
+# each file is left as the image has it.
+- name: Edit system files in place
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Add the internal hosts to /etc/hosts
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} internal hosts"
+        block: |
+          10.0.0.20 db.internal
+
+    # pam_env reads KEY=VALUE lines, not shell syntax: no quotes, no export.
+    - name: Set APP_ENV for login sessions
+      ansible.builtin.lineinfile:
+        path: /etc/environment
+        regexp: "^APP_ENV="
+        line: APP_ENV=staging
+
+    - name: Set the default umask of login sessions
+      ansible.builtin.lineinfile:
+        path: /etc/login.defs
+        regexp: '^UMASK\s'
+        line: UMASK 027

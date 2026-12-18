@@ -1,0 +1,5 @@
+{
+  "title": "App deployed from git",
+  "summary": "A public repository cloned into a directory owned by a system user and kept on the tip of main, a build step run as that user whenever the checked-out commit changes, and a systemd service restarted after each build. v2 pins an older commit, which removes files from the working tree, and moves the service to another port.",
+  "tags": ["git", "deploy", "build", "systemd", "users"]
+}

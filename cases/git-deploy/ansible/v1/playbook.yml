@@ -1,0 +1,99 @@
+# Spoon-Knife deployed straight from its git repository: the checkout belongs
+# to the app user, the build runs as that user whenever the checked-out
+# commit changes, and the service is restarted after every build and every
+# change to its unit.
+- name: App deployed from git
+  hosts: all
+  gather_facts: false
+
+  vars:
+    app_repo: https://github.com/octocat/Spoon-Knife
+    # A branch, followed on every run, or a full commit id to pin.
+    app_version: main
+    app_port: 8000
+
+  tasks:
+    - name: Install git
+      ansible.builtin.apt:
+        name: git
+        state: present
+
+    - name: Create the app group
+      ansible.builtin.group:
+        name: app
+        system: true
+
+    # The home is the checkout, so useradd must not create it: skeleton files
+    # would make it non-empty, and the clone would fail.
+    - name: Create the app user
+      ansible.builtin.user:
+        name: app
+        group: app
+        system: true
+        home: /srv/app
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the app directory
+      ansible.builtin.file:
+        path: /srv/app
+        state: directory
+        owner: app
+        group: app
+        mode: "0755"
+
+    # As app, so that the checkout belongs to it: root's git refuses to work
+    # in a repository owned by another user. app's home is the checkout, so
+    # Ansible's temporary files go to /tmp instead of ~/.ansible/tmp. Ubuntu's
+    # pam_umask gives app umask 0002 (a user private group), so the checkout
+    # and the build set 022 for 0644 files.
+    - name: Deploy the code as app
+      become_user: app
+      vars:
+        ansible_remote_tmp: /tmp
+      block:
+        - name: Check out the app
+          ansible.builtin.git:
+            repo: "{{ app_repo }}"
+            dest: /srv/app
+            version: "{{ app_version }}"
+            umask: "0022"
+          register: checkout
+
+        - name: Look for the build output
+          ansible.builtin.stat:
+            path: /srv/app/REVISION
+          register: revision
+
+        # Stands in for a real build such as npm ci && npm run build.
+        - name: Build the app
+          ansible.builtin.shell:
+            cmd: |
+              umask 022
+              git rev-parse HEAD > REVISION
+            chdir: /srv/app
+          when: checkout is changed or not revision.stat.exists
+          notify: Restart spoon
+
+    - name: Install the spoon unit
+      ansible.builtin.template:
+        src: spoon.service.j2
+        dest: /etc/systemd/system/spoon.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart spoon
+
+    - name: Start spoon and enable it at boot
+      ansible.builtin.systemd_service:
+        name: spoon
+        state: started
+        enabled: true
+
+  handlers:
+    # http.server has no reload. The daemon-reload picks up a changed unit.
+    - name: Restart spoon
+      ansible.builtin.systemd_service:
+        name: spoon
+        state: restarted
+        daemon_reload: true

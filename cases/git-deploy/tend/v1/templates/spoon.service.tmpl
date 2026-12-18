@@ -1,0 +1,14 @@
+[Unit]
+Description=Spoon-Knife static site
+After=network.target
+
+[Service]
+Type=exec
+User=app
+Group=app
+ExecStart=/usr/bin/python3 -m http.server ${port} --directory /srv/app
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

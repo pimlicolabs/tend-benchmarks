@@ -1,0 +1,8 @@
+name: whoami
+
+services:
+  whoami:
+    image: ${image}
+    restart: unless-stopped
+    ports:
+      - "${port}:80"

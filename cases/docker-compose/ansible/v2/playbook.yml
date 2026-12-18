@@ -1,0 +1,92 @@
+# Docker Engine from Docker's own apt repository, a deploy user who may use
+# Docker, and the whoami app as a compose project. Docker keeps the app
+# running and brings it back after a reboot (restart: unless-stopped, and
+# docker.service is enabled).
+- name: Docker Engine and a compose app
+  hosts: all
+
+  vars:
+    whoami_image: traefik/whoami:v1.11.0
+    whoami_port: 8081
+    # Facts name the architecture the way the kernel does, apt the way dpkg does.
+    dpkg_architectures:
+      x86_64: amd64
+      aarch64: arm64
+
+  tasks:
+    # Pinned: the key in files/ is the one Docker publishes, fingerprint
+    # 9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88.
+    - name: Install Docker's apt signing key
+      ansible.builtin.copy:
+        src: docker.asc
+        dest: /etc/apt/keyrings/docker.asc
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Add Docker's apt repository
+      ansible.builtin.deb822_repository:
+        name: docker
+        uris: https://download.docker.com/linux/ubuntu
+        suites: "{{ ansible_facts['distribution_release'] }}"
+        components: stable
+        architectures: "{{ dpkg_architectures[ansible_facts['architecture']] }}"
+        signed_by: /etc/apt/keyrings/docker.asc
+      register: docker_repo
+
+    # deb822_repository does not refresh the package lists: refresh them
+    # here when the repository was added or changed.
+    - name: Install Docker Engine
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: "{{ docker_repo is changed }}"
+
+    - name: Start Docker and enable it at boot
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - containerd
+        - docker
+
+    # The docker group comes with the docker-ce package.
+    - name: Create the deploy user, who may use Docker
+      ansible.builtin.user:
+        name: deploy
+        shell: /bin/bash
+        groups: docker
+
+    - name: Create the project directory
+      ansible.builtin.file:
+        path: /opt/whoami
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write the compose file
+      ansible.builtin.template:
+        src: compose.yaml.j2
+        dest: /opt/whoami/compose.yaml
+        owner: root
+        group: root
+        mode: "0644"
+
+    # docker compose up: compose recreates the container when the file
+    # changed, starts the project when it is down, and otherwise leaves it
+    # alone.
+    - name: Bring the whoami project up
+      community.docker.docker_compose_v2:
+        project_src: /opt/whoami
+        state: present
+
+    # Compose does not delete the image of a container it replaced.
+    - name: Remove the whoami image v1.10.4
+      community.docker.docker_image_remove:
+        name: traefik/whoami:v1.10.4

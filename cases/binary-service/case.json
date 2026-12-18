@@ -1,0 +1,5 @@
+{
+  "title": "Release binary as a service",
+  "summary": "Prometheus node_exporter from a pinned GitHub release tarball, checksum verified, run by a system user under a systemd unit. v2 upgrades to a newer pinned version, moves the port and drops a flag: the service restarts onto the new binary and the old download goes away.",
+  "tags": ["download", "checksum", "systemd", "users", "upgrade"]
+}

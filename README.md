@@ -36,8 +36,10 @@ case, tool and repetition, on a freshly rebuilt droplet, the harness runs:
 | Change | apply v2, then `verify.sh v2` | the cost of an edit, and whether removals happen |
 | No-op after the change | apply v2 again | idempotency of the edited config |
 
-Plus a **fleet** case: `baseline` v1 on three fresh hosts at once, then a
-no-op. Ansible and pyinfra take a list of hosts; tend manages one host per
+Plus a **fleet** case: `users-ssh` v1 on three fresh hosts at once, then a
+no-op. (Accounts and keys are what most people push to every host. It was
+`baseline` at first, but tend's `baseline` v1 fails its check, so the fleet
+times would all have been left out.) Ansible and pyinfra take a list of hosts; tend manages one host per
 run, so its fleet run is one process per host, in parallel, as a shell loop
 would do.
 
@@ -62,10 +64,12 @@ Static metrics, from the implementation files (`./bench static`):
   nothing about the state and the author has to make it idempotent.
 - **Edit size**: lines added plus removed from v1 to v2.
 - **Explicit removal steps** in v2: `state: absent` tasks, `present=False`
-  operations. tend removes what leaves the config, so it needs none.
-- **Declarative score** (1–5), when present: a judgement of how much each
-  implementation states the end state rather than the steps to it, made with
-  one rubric across all cases (`judgements.json`).
+  operations, and tend `exec`s whose command removes something. tend's
+  resources remove what leaves the config, so they need none.
+- **Declarative score** (1–5): a judgement of how much each implementation
+  states the end state rather than the steps to it, made by one reviewer model
+  with one rubric for every case and tool (below, and in `JUDGING.md`).
+  It is a judgement, not a measurement.
 
 ## Fairness
 
@@ -164,6 +168,7 @@ results/<run>/      results.json per run (tool output per step in logs/, not com
 web/src/            the web app; ./bench site writes web/dist/
 CASES.md            the cases and their briefs
 AUTHORING.md        how to write a case or an implementation
+JUDGING.md          the declarativeness rubric
 ```
 
 Droplets are created with `doctl` (it must be authenticated) and tagged

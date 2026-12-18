@@ -79,8 +79,11 @@ def cmd_scenario(a):
     ssh.write_ssh_config()
     hosts = [_host(h) for h in a.hosts.split(",")]
     if a.reset:
-        for h in a.hosts.split(","):
-            targets.reset(do.find(_dev(h), do.DEV_TAG))
+        drops = [do.find(_dev(h), do.DEV_TAG) for h in a.hosts.split(",")]
+        if None in drops:
+            sys.exit("--reset takes dev droplet names (./bench dev list), not addresses")
+        for d in drops:
+            targets.reset(d)
     r = scenario.Scenario(a.tool, a.case, hosts, logdir=a.logdir).run()
     r["summary"] = scenario.summarize(r)
     if a.json:

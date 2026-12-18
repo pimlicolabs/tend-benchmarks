@@ -1,0 +1,5 @@
+{
+  "title": "Many files from one template",
+  "summary": "One hundred config files rendered from a single template, each with its own name and port: the per-file cost of each tool. v2 changes the template, so every remaining file changes, and drops the last twenty sites, whose files must be deleted.",
+  "tags": ["files", "templates", "loops", "scale", "removal"]
+}

@@ -1,0 +1,49 @@
+# Host firewall with ufw: incoming traffic denied except the ports below,
+# outgoing allowed. ufw keeps its own rule set, so a rule dropped from this
+# play stays open until a task deletes it.
+- name: ufw firewall
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Install ufw
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+
+    - name: Deny incoming and allow outgoing traffic by default
+      community.general.ufw:
+        default: "{{ item.policy }}"
+        direction: "{{ item.direction }}"
+      loop:
+        - { direction: incoming, policy: deny }
+        - { direction: outgoing, policy: allow }
+
+    - name: Allow ssh and https
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"
+        - "443"
+
+    - name: Allow 8443/tcp from the private network only
+      community.general.ufw:
+        rule: allow
+        port: "8443"
+        proto: tcp
+        from_ip: 10.0.0.0/8
+
+    - name: Close http
+      community.general.ufw:
+        rule: allow
+        port: "80"
+        proto: tcp
+        delete: true
+
+    # Only once the ssh rule is in: with incoming denied, enabling ufw first
+    # would refuse every new ssh connection.
+    - name: Enable ufw now and at boot
+      community.general.ufw:
+        state: enabled

@@ -1,0 +1,5 @@
+{
+  "title": "nginx static site",
+  "summary": "Ubuntu's nginx serving one static site from a templated vhost, enabled by a symlink with the default site disabled, tested with nginx -t and reloaded (not restarted) when it changes. v2 moves the site to port 8080 under a new name, changes the page, adds a health file and removes robots.txt.",
+  "tags": ["nginx", "web", "templates", "symlinks", "reload"]
+}

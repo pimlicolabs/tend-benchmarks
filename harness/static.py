@@ -10,8 +10,9 @@ Per case, tool and version:
   escapes      units that run arbitrary shell: tend exec, Ansible
                command/shell/raw/script, pyinfra server.shell/script
   removals     units whose job is to remove something (Ansible state: absent
-               or ufw delete, pyinfra present=False; for tend, exec blocks,
-               since its resources remove themselves when they leave the config)
+               or ufw delete, pyinfra present=False; for tend, exec blocks whose
+               command removes something, since its resources remove
+               themselves when they leave the config)
 and per case and tool: the size of the v1 -> v2 edit (lines added + removed)
 and removal_steps_added, the removal units v2 has beyond v1's.
 """
@@ -121,16 +122,35 @@ TEND_BLOCK = re.compile(r'^([a-z_]+)\s+"([^"]+)"\s*\{', re.M)
 TEND_NON_RESOURCES = {"variable", "output"}
 
 
+REMOVAL_CMD = re.compile(r"\b(rm|rmdir|userdel|deluser|delgroup|groupdel|gpasswd\s+-d|apt-get\s+(remove|purge)|"
+                         r"remove|purge|delete|drop|disable)\b", re.I)
+
+
+def _tend_blocks(text):
+    """(type, body) of each top-level block, the body up to the closing brace
+    at the start of a line."""
+    out = []
+    for m in TEND_BLOCK.finditer(text):
+        end = re.compile(r"^\}", re.M).search(text, m.end())
+        out.append((m.group(1), text[m.end():end.start() if end else len(text)]))
+    return out
+
+
 def _tend_units(texts):
-    units, escapes = 0, 0
+    units = escapes = removals = 0
     for t in texts:
-        for typ, _ in TEND_BLOCK.findall(t):
+        for typ, body in _tend_blocks(t):
             if typ in TEND_NON_RESOURCES:
                 continue
             units += 1
-            escapes += typ == "exec"
-    # an exec added for v2 is the only way a tend config spells out a removal
-    return {"units": units, "escapes": escapes, "removals": escapes}
+            if typ == "exec":
+                escapes += 1
+                # tend's resources remove themselves when they leave the config;
+                # an exec whose command removes something is the exception
+                cmd = re.search(r"^\s*command\s*=\s*(.+?)(?=^\s*\w+\s*=|\Z)", body, re.M | re.S)
+                if cmd and REMOVAL_CMD.search(cmd.group(1)):
+                    removals += 1
+    return {"units": units, "escapes": escapes, "removals": removals}
 
 
 ANSIBLE_SCRIPT = r"""

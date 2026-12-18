@@ -150,6 +150,8 @@ function overview() {
   const fleetCase = D.cases.find(c => c.fleet_of);
   const fleet = {};
   if (fleetCase) TOOLS.forEach(t => { fleet[t] = med(fleetCase.id, t, 'apply_v1'); });
+  const judged = totals((c, t) => c.tools[t] && c.tools[t].judge ? c.tools[t].judge.score : null, cs);
+  const judgedMean = judged.n ? Object.fromEntries(TOOLS.map(t => [t, judged.sum[t] / judged.n])) : null;
   const props = {};
   TOOLS.forEach(t => {
     let p = 0, n = 0;
@@ -159,17 +161,19 @@ function overview() {
 
   const lr = ratio(lines.sum.tend, lines.sum.ansible), lp = ratio(lines.sum.tend, lines.sum.pyinfra);
   const fr = ratio(first.sum.tend, first.sum.ansible), fp = ratio(first.sum.tend, first.sum.pyinfra);
-  const pct = r => r == null ? '' : r >= 1 ? `${Math.round(100 * (1 - 1 / r))}% less config` : `${Math.round(100 * (1 / r - 1))}% more config`;
-  let title = 'tend, Ansible and pyinfra on everyday server tasks';
-  if (lr) {
-    title = `tend: ${pct(lr)} than Ansible` + (fr ? `, first deploys ${cmpPhrase(fr, 'faster', 'slower')}` : '');
-  }
-  const lead = [];
-  if (lr && lp) lead.push(`Across ${lines.n} cases, tend took ${lines.sum.tend} lines of configuration, Ansible ${lines.sum.ansible} and pyinfra ${lines.sum.pyinfra}.`);
-  if (fr && fp && first.n) lead.push(`A first deploy on a fresh droplet took ${secs(first.sum.tend)} in total with tend, ${secs(first.sum.ansible)} with Ansible and ${secs(first.sum.pyinfra)} with pyinfra; a no-op apply ${secs(noop.sum.tend)}, ${secs(noop.sum.ansible)} and ${secs(noop.sum.pyinfra)}.`);
+  // The headline compares tend with both tools, whichever way each comparison goes.
+  const cfgVs = (r, who) => r == null ? '' : Math.abs(1 - 1 / r) < 0.03 ? `about as much config as ${who}`
+    : r > 1 ? `${Math.round(100 * (1 - 1 / r))}% less config than ${who}` : `${Math.round(100 * (1 / r - 1))}% more config than ${who}`;
+  const speedVs = (r, who) => r == null ? '' : r >= 1.05 ? `${r.toFixed(1)}× faster than ${who}`
+    : r <= 0.95 ? `${(1 / r).toFixed(1)}× slower than ${who}` : `about as fast as ${who}`;
+  let title = 'tend, Ansible and pyinfra on everyday server tasks', sub = '';
+  if (lr && lp) title = `tend needs ${cfgVs(lr, 'Ansible')} and ${cfgVs(lp, 'pyinfra').replace(' config', '')}`;
+  if (fr && fp) sub = `First deploys run ${speedVs(fr, 'Ansible')} and ${speedVs(fp, 'pyinfra')}.`;
+  const lead = [`${cs.length} everyday server tasks, each written in all three tools by the rules on the Method page, applied to freshly rebuilt Ubuntu droplets and checked by the same scripts. Lines count v1 of the ${lines.n} cases. Times are sums of per-case medians, over the cases where every tool's step gave a correct result.`];
   if (!RUN) lead.push('No benchmark run has been recorded yet: the line counts come from the implementations in the repository.');
 
-  const env = RUN ? `${RUN.reps} repetitions per case, tools rotated across ${RUN.reps} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}` : '';
+  const lanes = RUN && RUN.lanes ? Object.keys(RUN.lanes).length : 0;
+  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}` : '';
   const metric = (label, note, vals, fmt, lower = true) => `<div class="metric"><h3>${label}<small>${esc(note)}</small></h3>${bars(vals, fmt, lower)}</div>`;
 
   const board = [
@@ -178,9 +182,10 @@ function overview() {
     metric('Lines changed for the edit', 'v1 → v2, removals included', edit.sum, num),
     metric('Shell escape hatches', 'exec, command/shell, server.shell', escp.sum, num),
     metric('Removal steps written', 'what v2 had to spell out', rm.sum, num),
+    judgedMean && metric('<a href="#method">Declarative, judged</a>', `1–5, mean of ${judged.n} cases`, judgedMean, x => x.toFixed(1), false),
     RUN && metric('First deploy', `sum of medians, ${first.n} cases`, first.sum, secs),
-    RUN && metric('No-op apply', 'nothing to change', noop.sum, secs),
-    RUN && metric('Apply an edit', 'v1 → v2', change.sum, secs),
+    RUN && metric('No-op apply', `sum of medians, ${noop.n} cases`, noop.sum, secs),
+    RUN && metric('Apply an edit', `v1 → v2, ${change.n} cases`, change.sum, secs),
     RUN && fleetCase && TOOLS.some(t => fleet[t] != null) && metric(`Fleet: ${esc(fleetCase.title)}`, 'one first deploy, 3 hosts', fleet, secs),
     RUN && metric('Checks passed', 'idempotency, drift, removals', props, x => `${Math.round(x)}%`, false),
   ].filter(Boolean).join('');
@@ -210,6 +215,7 @@ function overview() {
   <section class="band"><div class="wrap hero">
     <div>
       <h1>${esc(title)}</h1>
+      ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
       ${lead.map(p => `<p class="lead" style="margin-top:12px">${esc(p)}</p>`).join('')}
       <p class="meta">${esc(env)}</p>
       <div class="legend" style="margin-top:18px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]} ${esc(versionOf(t))}</span>`).join('')}</div>
@@ -302,8 +308,8 @@ function caseView(id) {
       ${j ? `<p style="margin:8px 0"><strong>Declarative: ${esc(j.score)}/5.</strong> ${esc(j.rationale)}</p>` : ''}
       ${(n.gaps || []).length ? `<p class="note" style="margin-top:8px">Missing building blocks</p><ul class="plain">${n.gaps.map(g => `<li><strong>${esc(g.missing)}</strong> — ${esc(g.workaround)}</li>`).join('')}</ul>` : ''}
       ${(n.limitations || []).length ? `<p class="note" style="margin-top:8px">Limitations</p><ul class="plain">${n.limitations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      ${n.notes ? `<p class="note" style="margin-top:8px">Implementer's notes${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</p><p style="font-size:14px">${esc(n.notes)}</p>` : ''}
-      ${(n.review || []).length ? `<p class="note" style="margin-top:8px">Fairness review</p><ul class="plain">${n.review.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${n.notes ? `<p class="note" style="margin-top:8px">Implementer's notes, written before the fairness review${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</p><p style="font-size:14px">${esc(n.notes)}</p>` : ''}
+      ${(n.review || []).length ? `<p class="note" style="margin-top:8px">Fairness review (changes listed here are in the code shown)</p><ul class="plain">${n.review.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     </div>`;
   }).join('');
 

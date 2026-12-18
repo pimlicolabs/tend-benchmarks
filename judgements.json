@@ -1,0 +1,170 @@
+{
+  "baseline": {
+    "tend": {
+      "score": 4,
+      "rationale": "Packages, motd, /etc/timezone, the journald drop-in and both services are resources, and iotop is uninstalled by leaving the for_each set. The timezone is one exec (`timedatectl set-timezone`) with a hand-written `unless` guard and `irreversible`; it stands in for a timezone resource tend lacks. The journald restart is a `triggers` attribute wired by hand."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Every part is a module (community.general.timezone, apt, template, file, copy, service) and there is no shell command. The seams are the hand-wired `notify` handler that restarts journald and an explicit `state: absent` task for iotop in v2. The directory, the drop-in and the fail2ban service are ordered only by position."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "Every part is an operation and there is no server.shell. The seams are a restart gated by `_if=journald_dropin.did_change`, an explicit `apt.packages(present=False)` step for iotop, and in v2 a Python `if` on a `Command` fact (`timedatectl show`) around server.timezone. That fact guard works around the operation's own check, so it is run logic the author had to add, not a missing primitive. Order is by position."
+    }
+  },
+  "binary-service": {
+    "tend": {
+      "score": 4,
+      "rationale": "User, directory, checksummed download and the unit with its service are resources, and the old tarball goes away because the download's path changes. The binary is installed by one exec (`tar -xzf`) with an `unless` guard on owner and mode, an `undo` and a trigger; it stands in for an archive resource tend lacks. Two `triggers` are wired by hand, on the exec and on the service."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Group, user, directory, get_url with a checksum, unarchive, template and systemd_service are all modules, with no shell command. The seams are the `notify` handler for the restart and an explicit `state: absent` task that names the 1.12.1 tarball in v2. Order is by position."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "Group, user, directory, download, unit and service are operations. The binary is extracted by a server.shell `tar` guarded only by `_if=tarball.did_change`, which is logic about the run; pyinfra has files.unarchive, which the author did not use because it has no member selection. The restart is gated by `any_changed(binary, unit)`, and v2 deletes the old tarball with an explicit `files.file(present=False)` step. It sits at the low end of 4."
+    }
+  },
+  "cron-logrotate": {
+    "tend": {
+      "score": 5,
+      "rationale": "Everything is a file or directory resource: the script, one /etc/cron.d file per job, the log directory and the logrotate policy. tend has no cron resource, but a cron.d file states the end state in full and needs no shell. The cleanup job is removed in v2 by deleting its file, and nothing depends on text order or triggers."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "copy, cron and file modules cover every part, with no shell command and no handler. The one seam is the cleanup job: v2 turns its task into `state: absent` instead of deleting it. Order does not matter here."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "files.put, crontab.crontab, files.directory and files.template cover every part, with no shell command and no conditions. The one seam is the cleanup job: v2 keeps its operation and sets `present=False` instead of deleting it. Order does not matter here."
+    }
+  },
+  "docker-compose": {
+    "tend": {
+      "score": 3,
+      "rationale": "The apt repository with its pinned key, the packages, both services, the user, the directories and the compose file are resources ordered by `depends_on`, and v2 needs no removal step. Three parts are execs with hand-written `unless` guards and `undo` commands: `gpasswd -a` for the docker group, `docker pull` for the image and `docker compose up` for the project. Each stands in for something tend lacks: a groups attribute on user, an image resource and a compose resource. That is about a third of the spec, including its main subject."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Every part is a module, including deb822_repository, user with `groups` and community.docker.docker_compose_v2; there is no shell command. The seams are `register: docker_repo` feeding `update_cache: docker_repo is changed`, and an explicit docker_image_remove task for the old image in v2. The order (key, source, packages, user, project) is by position only."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "Every part is an operation, including apt.sources_file, server.user with `groups`, docker.compose and docker.image; there is no server.shell. The seams are `apt.update` gated by `_if=docker_repo.did_change`, a `DockerContainer` fact read to decide whether docker.compose runs, and an explicit `docker.image(present=False)` step in v2. Order is by position. It sits at the low end of 4."
+    }
+  },
+  "firewall": {
+    "tend": {
+      "score": 2,
+      "rationale": "Only the ufw package is a resource. The defaults, each rule and the enable are execs (`ufw default`, `ufw allow`, `ufw --force enable`) with hand-written grep guards, because tend has no firewall resource. The rule list is data, the order comes from `depends_on`, and the 80/tcp rule is deleted through `undo` when it leaves the list, but the file still reads as what to run and when to skip it."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Package, default policies, rules and the enabled state are all community.general.ufw and apt tasks, with no shell command. The seams are the explicit `delete: true` task for the 80/tcp rule in v2, and the ssh-before-enable order, which is expressed only by position."
+    },
+    "pyinfra": {
+      "score": 2,
+      "rationale": "Only the ufw package is an operation. Every default, rule and the enable is a server.shell `ufw` command inside a Python `if` on facts read first (`FileContents`, `Command` running `ufw show added` and `ufw status`), because pyinfra has no ufw operation. v2 adds a `REMOVED_RULES` list with a delete loop, and the ssh-before-enable order is by position."
+    }
+  },
+  "git-deploy": {
+    "tend": {
+      "score": 3,
+      "rationale": "Package, user, directory and the unit with its service are resources, and v1 follows the branch with git_repo. The clone is an exec with a `creates` guard because git_repo cannot clone into an existing directory, and in v2 the pinned commit is an exec (`git fetch` and `git checkout --detach`) with an `unless` guard because git_repo only follows branches. The build is an exec too, which the spec requires of every tool, and two `triggers` chain checkout, build and restart. In v2 the checkout and the build, the core of the case, are all shell."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Package, group, user, directory, the checkout (ansible.builtin.git, for both the branch and the pinned commit), unit and service are modules, and v2 changes only two variables. The build is one shell task, which the spec requires, guarded by `when: checkout is changed or not revision.stat.exists` with a stat task and a register feeding it. The restart is a hand-wired handler and order is by position."
+    },
+    "pyinfra": {
+      "score": 3,
+      "rationale": "Package, group, user, directory, unit and service are operations, and v1 checks out with git.repo. In v2 the clone sits in a Python `if` on a `Directory` fact and the pinned commit is a server.shell (`git fetch`, `git checkout --detach`) guarded by a `GitLocalCommit` fact, because git.repo cannot pin a commit. The build is a server.shell, as the spec requires, guarded by `checkout.did_change() or not revision`, and both daemon_reload and the restart hang on `did_change`. Five of eleven steps are shell or conditions on earlier steps."
+    }
+  },
+  "line-edits": {
+    "tend": {
+      "score": 1,
+      "rationale": "All three edits are execs: an awk program for the /etc/hosts block, an if/grep/sed/echo script for APP_ENV and a sed for UMASK, each with a hand-written `unless` guard and an `undo`. tend has no resource for a line or a block in a file, so the shell stands in for missing primitives. No resource states any of the end state; only the values in `locals` are declared."
+    },
+    "ansible": {
+      "score": 5,
+      "rationale": "blockinfile and two lineinfile tasks state the block and the two lines, and each converges on its own. There is no shell command, handler, condition or removal step: v2 deletes the cache.internal line from the block and changes two values. The tasks do not depend on each other."
+    },
+    "pyinfra": {
+      "score": 5,
+      "rationale": "files.block and two files.line operations state the block and the two lines, and each converges on its own. There is no server.shell, condition or removal step: v2 deletes the cache.internal line from the block and changes two values. The operations do not depend on each other."
+    }
+  },
+  "many-files": {
+    "tend": {
+      "score": 5,
+      "rationale": "One directory resource and one file resource with `for_each` and `templatefile` state all 100 files. Sites 081-100 are deleted in v2 by dropping them from the list. There is no exec, trigger or removal step."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "A file task and a template task with `loop` state the directory and the files, with no shell command. The seam is v2's second loop with `state: absent` over sites 81-100, which exists only because v1 created those files."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "files.directory and files.template in a Python loop state the directory and the files, with no server.shell. The seam is v2's `REMOVED_SITES` range with a `files.file(present=False)` loop, which exists only because v1 created those files."
+    }
+  },
+  "nginx-site": {
+    "tend": {
+      "score": 4,
+      "rationale": "Package, document root, static files, vhost, symlink and service are resources, and robots.txt is deleted in v2 by leaving the for_each set. One exec bundles `rm -f` of the default site, `nginx -t` and `systemctl reload nginx`, with an `unless` guard and triggers on the vhost and the symlink. The delete and the reload stand in for primitives tend has (`purge_unmanaged`, `trigger_action = \"reload\"`) that the author did not use, because tend fires no trigger in the run that creates the service; testing the whole config has no primitive. It sits at the low end of 4."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Package, directory, files, vhost, link, the absent default site and the service are modules. The seams are a `command: nginx -t` in the handler chain (Ansible has no module that tests the whole config), the hand-wired `notify` on three tasks, and an explicit `state: absent` task for robots.txt in v2. Order is by position."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "Package, directory, files, vhost, link, the absent default link and the service are operations. The seams are a server.shell `nginx -t` (pyinfra has no validation primitive) and a reload, both gated by `any_changed(vhost, vhost_link, default_link)`, and an explicit `files.file(present=False)` step for robots.txt in v2. Order is by position."
+    }
+  },
+  "postgres": {
+    "tend": {
+      "score": 3,
+      "rationale": "The package, the drop-in, the whole pg_hba.conf and the service with a reload trigger are resources, and the old pg_hba rule goes away by editing the file's content. The restart is an exec (`systemctl restart postgresql`) whose `unless` compares the pid file's mtime with the drop-in; it replaces a service trigger the author could not use, since a service has one trigger action and none fires in its first run. The role is an exec running a psql script and each database an exec running `createdb`, both with hand-written guards, because tend has no PostgreSQL resources. That is three of the spec's parts in shell."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Package, drop-in, pg_hba rule, service, role and databases are all modules (postgresql_pg_hba, postgresql_user, postgresql_db), with no shell command. The seams are two hand-wired handlers, restart and reload, and an explicit `state: absent` postgresql_pg_hba task for the old rule in v2. Order is by position."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "Package, drop-in, pg_hba line, service, role and databases are all operations (files.line, postgres.role, postgres.database), with no server.shell. The seams are the restart and the reload gated by `did_change` and `any_changed`, and an explicit `files.line(present=False)` step for the old rule in v2. Order is by position."
+    }
+  },
+  "swap-sysctl": {
+    "tend": {
+      "score": 2,
+      "rationale": "Only the limits file and the sysctl.d file are resources. The swap file (`fallocate`, `chmod`, `mkswap` with `creates`), `swapon`, the fstab line (sed and echo) and each live `sysctl -w` are execs with hand-written guards, because tend has no swap, fstab or sysctl resource. fs.file-max leaves by deleting its map entry, but four of the six blocks say what to run and when to skip it."
+    },
+    "ansible": {
+      "score": 3,
+      "rationale": "The swap file's size, the fstab entry, the kernel parameters (file and live) and the limits are modules (filesize, mount, sysctl, pam_limits). `mkswap` is a command gated by `when: swapfile.size_diff != 0`, which community.general.filesystem with `fstype: swap` could have declared; `swapon` is a command gated by a probing command with `register` and `check_mode: false`, and Ansible has no module for it. v2 adds an explicit `state: absent` sysctl task for fs.file-max. Shell, conditions on registered results and the removal step cover about a third of the spec."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "The fstab line, the sysctl file, the live values (server.sysctl) and the limits file are operations, and fs.file-max leaves by deleting its dict entry. Creating and formatting the swap file and `swapon` are two server.shell blocks, each inside a Python `if` on a fact (`File`, `FindInFile` on /proc/swaps). They stand in for a swap operation pyinfra lacks."
+    }
+  },
+  "users-ssh": {
+    "tend": {
+      "score": 3,
+      "rationale": "Users, homes, .ssh directories, authorized_keys, the sudoers file and the sshd drop-in (both with `validate`) are resources, and bob's account, group and home go away by deleting his map entry. The group (`groupadd`) and each membership (`gpasswd -a`) are execs with guards and `undo`, because tend has no group resource and no groups attribute on user. The reload is an exec whose `unless` compares sshd's pid file with the drop-in's mtime; it replaces `trigger_action = \"reload\"`, which the author did not use because no trigger fires in a service's first run. That is three of the spec's parts in shell."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Group, users, authorized_key with `exclusive`, and both config files with `validate:` are modules, with no shell command. The seams are the hand-wired reload handler and v2's `former_admins` list with a `state: absent` user task for bob. Group before users is ordered by position."
+    },
+    "pyinfra": {
+      "score": 3,
+      "rationale": "The group and the users with their groups and keys are operations. Both config files go through a hand-written `put_validated` helper: it reads a `Sha256File` fact to decide, uploads a candidate, runs a server.shell that checks it and moves it into place, then fixes owner and mode; files.put has no validation, so the shell stands in for a missing primitive. The reload sits in a Python `if dropin_changed`, and v2 adds a `FORMER_ADMINS` list with `present=False` steps for bob's account and home. About half of the spec is written as steps."
+    }
+  }
+}

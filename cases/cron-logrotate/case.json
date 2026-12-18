@@ -1,0 +1,5 @@
+{
+  "title": "Scheduled jobs and log rotation",
+  "summary": "A backup script run nightly by cron, an hourly cleanup job, and a log directory with a logrotate policy. v2 moves the backup to another time, removes the cleanup job and keeps more rotated logs.",
+  "tags": ["cron", "logrotate", "files", "removal"]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "PostgreSQL server, role and databases",
+  "summary": "Ubuntu's PostgreSQL 16 with a login role whose password is a secret from the environment, a database it owns, a conf.d drop-in that needs a restart and a pg_hba.conf rule that needs only a reload. v2 adds a database, raises max_connections and moves the rule to another network, removing the old one.",
+  "tags": ["postgresql", "database", "secrets", "restart", "reload", "removal"]
+}

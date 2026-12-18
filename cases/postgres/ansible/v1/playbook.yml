@@ -1,0 +1,71 @@
+# PostgreSQL 16 from Ubuntu's archive, in the cluster 16/main the package
+# creates: a conf.d drop-in (restart), a pg_hba.conf rule (reload), and a role
+# and database for the application.
+- name: PostgreSQL server, role and database
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Install PostgreSQL and the driver the postgresql modules need
+      ansible.builtin.apt:
+        name:
+          - postgresql
+          - python3-psycopg2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Set the server's start-time settings
+      ansible.builtin.copy:
+        dest: /etc/postgresql/16/main/conf.d/90-bench.conf
+        content: |
+          listen_addresses = '*'
+          max_connections = 50
+        owner: postgres
+        group: postgres
+        mode: "0644"
+      notify: Restart PostgreSQL
+
+    - name: Let app reach appdb from the private network
+      community.postgresql.postgresql_pg_hba:
+        dest: /etc/postgresql/16/main/pg_hba.conf
+        contype: host
+        databases: appdb
+        users: app
+        address: 10.0.0.0/8
+        method: scram-sha-256
+        # The module's rewrite leaves the file 0600 unless a mode is set.
+        mode: "0640"
+      notify: Reload PostgreSQL
+
+    - name: Start PostgreSQL and enable it at boot
+      ansible.builtin.service:
+        name: postgresql
+        state: started
+        enabled: true
+
+    # Over the local socket as the postgres superuser (peer authentication).
+    - name: Create the application role
+      community.postgresql.postgresql_user:
+        name: app
+        password: "{{ lookup('ansible.builtin.env', 'BENCH_DB_PASSWORD', default=undef()) }}"
+        role_attr_flags: LOGIN
+      become_user: postgres
+      no_log: true
+
+    - name: Create the application database
+      community.postgresql.postgresql_db:
+        name: appdb
+        owner: app
+      become_user: postgres
+
+  handlers:
+    - name: Restart PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: restarted
+
+    - name: Reload PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: reloaded

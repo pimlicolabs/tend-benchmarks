@@ -163,7 +163,7 @@ def _runs():
                 steal.setdefault(sc["tool"], []).extend(v)
         runs.append({k: r.get(k) for k in ("id", "label", "started", "finished", "bench_commit",
                                             "bench_dirty", "environment", "reps", "tools", "design",
-                                            "completed", "expected", "missing")}
+                                            "completed", "expected", "missing", "lanes")}
                     | {"cases": cases, "static": stat,
                        "steal_pct": {t: round(statistics.mean(v), 2) for t, v in steal.items()}})
     return runs
@@ -177,7 +177,7 @@ def build():
         "steps": STEPS,
         "cases": _cases(stat),
         "runs": _runs(),
-        "method": _read(os.path.join(ROOT, "README.md"), ""),
+        "method": _read(os.path.join(ROOT, "README.md"), "") + "\n\n" + _read(os.path.join(ROOT, "JUDGING.md"), ""),
     }
     shutil.rmtree(DIST, ignore_errors=True)
     shutil.copytree(SRC, DIST)

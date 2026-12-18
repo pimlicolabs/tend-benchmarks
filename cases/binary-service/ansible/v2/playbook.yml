@@ -1,0 +1,92 @@
+# Prometheus node_exporter from its pinned release tarball, run by a system
+# user under systemd and restarted when the binary or the unit changes.
+- name: Prometheus node_exporter
+  hosts: all
+  gather_facts: false
+
+  vars:
+    node_exporter_version: "1.13.1"
+    # The linux-amd64 line of the release's sha256sums.txt.
+    node_exporter_sha256: 5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477
+    node_exporter_release: node_exporter-{{ node_exporter_version }}.linux-amd64
+    node_exporter_args:
+      - --web.listen-address=:9200
+
+  tasks:
+    - name: Create the node_exporter group
+      ansible.builtin.group:
+        name: node_exporter
+        system: true
+
+    # The account only runs the service: no home directory, no login.
+    - name: Create the node_exporter user
+      ansible.builtin.user:
+        name: node_exporter
+        group: node_exporter
+        system: true
+        home: /nonexistent
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the download directory
+      ansible.builtin.file:
+        path: /opt/node_exporter
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # The download is checked against the checksum before it is moved into
+    # place, and skipped when the file there already matches it.
+    - name: Download the release tarball
+      ansible.builtin.get_url:
+        url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/{{ node_exporter_release }}.tar.gz
+        dest: /opt/node_exporter/{{ node_exporter_release }}.tar.gz
+        checksum: sha256:{{ node_exporter_sha256 }}
+        owner: root
+        group: root
+        mode: "0644"
+
+    # Only the binary, straight into place. tar replaces the file rather than
+    # writing into the running one; the archive's files belong to uid 1001.
+    - name: Install the node_exporter binary
+      ansible.builtin.unarchive:
+        src: /opt/node_exporter/{{ node_exporter_release }}.tar.gz
+        remote_src: true
+        dest: /usr/local/bin
+        include:
+          - "{{ node_exporter_release }}/node_exporter"
+        extra_opts:
+          - --strip-components=1
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart node_exporter
+
+    - name: Remove the previous version's tarball
+      ansible.builtin.file:
+        path: /opt/node_exporter/node_exporter-1.12.1.linux-amd64.tar.gz
+        state: absent
+
+    - name: Install the systemd unit
+      ansible.builtin.template:
+        src: node_exporter.service.j2
+        dest: /etc/systemd/system/node_exporter.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart node_exporter
+
+    - name: Start node_exporter and enable it at boot
+      ansible.builtin.systemd_service:
+        name: node_exporter
+        state: started
+        enabled: true
+
+  handlers:
+    # node_exporter has no reload. systemd rereads a changed unit first.
+    - name: Restart node_exporter
+      ansible.builtin.systemd_service:
+        name: node_exporter
+        state: restarted
+        daemon_reload: true

@@ -1,0 +1,14 @@
+server {
+    listen {{ listen_port }};
+    listen [::]:{{ listen_port }};
+    server_name {{ server_name }};
+
+    root /var/www/bench;
+    index index.html;
+
+    gzip on;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

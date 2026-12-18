@@ -1,0 +1,82 @@
+# One static site on Ubuntu's nginx: a templated vhost enabled by a symlink,
+# the package's default site disabled. Every config change is tested with
+# nginx -t before nginx is reloaded.
+- name: nginx static site
+  hosts: all
+  gather_facts: false
+
+  vars:
+    server_name: bench.example.com
+    # "port" is a reserved name in Ansible
+    listen_port: 80
+
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the document root
+      ansible.builtin.file:
+        path: /var/www/bench
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy the static files
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /var/www/bench/{{ item }}
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - index.html
+        - robots.txt
+
+    - name: Render the vhost
+      ansible.builtin.template:
+        src: bench.conf.j2
+        dest: /etc/nginx/sites-available/bench
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Enable the vhost
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/bench
+        dest: /etc/nginx/sites-enabled/bench
+        state: link
+      notify: Reload nginx
+
+    - name: Disable the default site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload nginx
+
+    # The unit runs nginx -t before it starts nginx.
+    - name: Start nginx and enable it at boot
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    # Handlers run in the order listed here. systemctl reload does not test
+    # the config (nginx logs the error and keeps the old one), so a broken
+    # config must fail the run here, before the reload.
+    - name: Test the nginx config
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      listen: Reload nginx
+
+    - name: Reload the nginx service
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      listen: Reload nginx

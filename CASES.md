@@ -22,7 +22,7 @@ and a **drift** (hand edits on the host that the config should undo).
 | `swap-sysctl` | a swap file (fstab), kernel parameters live and persisted, limits |
 | `line-edits` | edit lines and blocks in files the distribution owns (/etc/hosts, /etc/environment, /etc/login.defs) |
 | `many-files` | 100 files from one template: per-resource overhead and removal of what left the config |
-| `fleet` | `baseline` v1 on 3 hosts at once |
+| `fleet` | `users-ssh` v1 on 3 hosts at once |
 
 ## Briefs
 
@@ -142,6 +142,6 @@ and a **drift** (hand edits on the host that the config should undo).
 - drift: 5 files deleted and 5 edited by hand.
 
 ### fleet
-- `baseline` v1 on 3 fresh hosts at once (cold apply, then a no-op apply).
-  Uses `baseline`'s implementations and `verify.sh`; no files of its own
+- `users-ssh` v1 on 3 fresh hosts at once (cold apply, then a no-op apply).
+  Uses `users-ssh`'s implementations and `verify.sh`; no files of its own
   besides `case.json`.

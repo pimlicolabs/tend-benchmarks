@@ -1,0 +1,5 @@
+{
+  "title": "Baseline server setup",
+  "summary": "The first things done to a new server: timezone, a few packages, a message of the day templated from a host fact and a config value, and a journald drop-in that restarts journald when it changes. v2 changes the values, uninstalls a package and adds fail2ban.",
+  "tags": ["timezone", "packages", "template", "systemd"]
+}

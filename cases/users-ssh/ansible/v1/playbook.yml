@@ -1,0 +1,73 @@
+# Admin access: members of the group admins log in with SSH keys only and may
+# sudo without a password, and sshd is hardened by a drop-in. Both config
+# files are validated before they replace anything.
+- name: Admin users and sshd hardening
+  hosts: all
+  gather_facts: false
+
+  vars:
+    # Each admin's public keys, from files/, in authorized_keys order.
+    admins:
+      - name: alice
+        ssh_keys:
+          - alice.pub
+      - name: bob
+        ssh_keys:
+          - bob.pub
+
+  tasks:
+    - name: Create the admins group
+      ansible.builtin.group:
+        name: admins
+
+    # groups replaces the supplementary groups (append is false). useradd
+    # gives each account its private group, a 0750 home and no password.
+    - name: Create the admin accounts
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        shell: /bin/bash
+        groups: admins
+      loop: "{{ admins }}"
+
+    # exclusive drops any key not listed. path is given so that --check works
+    # before the accounts exist.
+    - name: Install the admins' SSH keys
+      ansible.posix.authorized_key:
+        user: "{{ item.name }}"
+        path: /home/{{ item.name }}/.ssh/authorized_keys
+        key: "{{ query('ansible.builtin.file', *item.ssh_keys) | join('\n') }}"
+        exclusive: true
+      loop: "{{ admins }}"
+
+    - name: Let the admins group sudo without a password
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/admins
+        content: "%admins ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+    # sshd keeps the first value it reads for each keyword, and this drop-in
+    # sorts before the image's own. Key logins keep working throughout.
+    - name: Harden sshd
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/10-hardening.conf
+        content: |
+          PasswordAuthentication no
+          PermitRootLogin prohibit-password
+          X11Forwarding no
+          MaxAuthTries 3
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Reload sshd
+
+  handlers:
+    # A reload, not a restart: the unit runs sshd -t first, and open sessions
+    # survive. Ubuntu socket-activates ssh, so the units stay as they are.
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded

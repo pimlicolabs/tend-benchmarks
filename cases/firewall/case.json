@@ -1,0 +1,5 @@
+{
+  "title": "ufw firewall",
+  "summary": "ufw enabled with incoming denied and outgoing allowed by default, and ssh, http and https open, without ever refusing a new ssh connection. v2 closes http and opens 8443/tcp to 10.0.0.0/8 only.",
+  "tags": ["firewall", "ufw", "security", "removal"]
+}
