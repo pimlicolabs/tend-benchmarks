@@ -1,0 +1,124 @@
+{
+  "case": "users-ssh",
+  "tool": "tend",
+  "tool_version": "99946e679bc5 (main)",
+  "hosts": [
+    "134.209.248.15"
+  ],
+  "started": "2026-12-18T15:50:52+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 2,
+      "seconds": 1.39,
+      "changes": 14
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.21,
+      "changes": 14,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.66,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.68,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 2,
+      "seconds": 0.76,
+      "changes": 3,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.36,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.27,
+      "changes": 13,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.71,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 2.04,
+    "targets": [
+      5.0
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": true
+  },
+  "rep": 1,
+  "lane": "lane1",
+  "controller": "tb-ctrl-1",
+  "targets": [
+    "tb-tgt-1-3"
+  ]
+}

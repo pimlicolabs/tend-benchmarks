@@ -43,6 +43,13 @@ function sv(c, t, key) {
 const res = (id, t) => RUN && RUN.cases[id] && RUN.cases[id][t];
 const med = (id, t, step) => { const r = res(id, t); return r && r.steps[step] ? r.steps[step].median : null; };
 
+// The first sentence of a note, for lists that link to the full text.
+function firstSentence(x) {
+  const m = String(x || '').match(/^(.+?)(?:[.:;](?:\s|$)| — | \(e\.g\.)/);
+  const t = m ? m[1] : String(x || '');
+  return t.length > 160 ? t.slice(0, 157).replace(/\s+\S*$/, '') + '…' : t;
+}
+
 // Totals over the cases every tool has a value for, so no tool is summed over fewer cases.
 function totals(get, cases) {
   const ok = cases.filter(c => TOOLS.every(t => get(c, t) != null));
@@ -166,9 +173,19 @@ function overview() {
     : r > 1 ? `${Math.round(100 * (1 - 1 / r))}% less config than ${who}` : `${Math.round(100 * (1 / r - 1))}% more config than ${who}`;
   const speedVs = (r, who) => r == null ? '' : r >= 1.05 ? `${r.toFixed(1)}× faster than ${who}`
     : r <= 0.95 ? `${(1 / r).toFixed(1)}× slower than ${who}` : `about as fast as ${who}`;
+  // Lead with the measured speed when there is a run, then what it costs.
   let title = 'tend, Ansible and pyinfra on everyday server tasks', sub = '';
-  if (lr && lp) title = `tend needs ${cfgVs(lr, 'Ansible')} and ${cfgVs(lp, 'pyinfra').replace(' config', '')}`;
-  if (fr && fp) sub = `First deploys run ${speedVs(fr, 'Ansible')} and ${speedVs(fp, 'pyinfra')}.`;
+  const cfg = lr && lp ? `needs ${cfgVs(lr, 'Ansible')} and ${cfgVs(lp, 'pyinfra').replace(' config', '')}` : '';
+  const most = TOOLS.reduce((a, t) => escp.sum[t] > escp.sum[a] ? t : a, 'tend');
+  const esc2 = most === 'tend' && escp.sum.tend > 0
+    ? `, but falls back on shell commands where it lacks a resource: ${escp.sum.tend} escape hatches to Ansible's ${escp.sum.ansible} and pyinfra's ${escp.sum.pyinfra}` : '';
+  if (fr && fp) {
+    title = `tend deploys ${speedVs(fr, 'Ansible')} and ${speedVs(fp, 'pyinfra')}`;
+    if (cfg) sub = `It ${cfg}${esc2}.`;
+  } else if (cfg) {
+    title = `tend ${cfg}`;
+    if (esc2) sub = `It ${esc2.slice(6)}.`;
+  }
   const lead = [`${cs.length} everyday server tasks, each written in all three tools by the rules on the Method page, applied to freshly rebuilt Ubuntu droplets and checked by the same scripts. Lines count v1 of the ${lines.n} cases. Times are sums of per-case medians, over the cases where every tool's step gave a correct result.`];
   if (!RUN) lead.push('No benchmark run has been recorded yet: the line counts come from the implementations in the repository.');
 
@@ -186,29 +203,32 @@ function overview() {
     RUN && metric('First deploy', `sum of medians, ${first.n} cases`, first.sum, secs),
     RUN && metric('No-op apply', `sum of medians, ${noop.n} cases`, noop.sum, secs),
     RUN && metric('Apply an edit', `v1 → v2, ${change.n} cases`, change.sum, secs),
-    RUN && fleetCase && TOOLS.some(t => fleet[t] != null) && metric(`Fleet: ${esc(fleetCase.title)}`, 'one first deploy, 3 hosts', fleet, secs),
+    RUN && fleetCase && TOOLS.some(t => fleet[t] != null) && metric(esc(fleetCase.title), 'one first deploy, 3 hosts', fleet, secs),
     RUN && metric('Checks passed', 'idempotency, drift, removals', props, x => `${Math.round(x)}%`, false),
   ].filter(Boolean).join('');
 
   const head = `<tr><th rowspan="2">Case</th>${['Lines', 'First deploy', 'No-op', 'Edit (v2)', 'Checks'].map(h => `<th colspan="3" class="grp">${h}</th>`).join('')}</tr><tr>${Array(5).fill(TOOLS.map((t, i) => `<th class="n c-${t}${i === 0 ? ' grp' : ''}">${NAME[t]}</th>`).join('')).join('')}</tr>`;
-  const cell = (vals, fmt, lower = true) => {
+  const cell = (vals, fmt, lower = true, why = {}) => {
     const v = TOOLS.map(t => vals[t]).filter(x => x != null);
     const best = v.length ? (lower ? Math.min(...v) : Math.max(...v)) : null;
-    return TOOLS.map((t, i) => `<td class="n${i === 0 ? ' grp' : ''}${vals[t] != null && vals[t] === best && v.length > 1 ? ' best' : ''}">${vals[t] == null ? '–' : esc(fmt(vals[t]))}</td>`).join('');
+    return TOOLS.map((t, i) => `<td class="n${i === 0 ? ' grp' : ''}${vals[t] != null && vals[t] === best && v.length > 1 ? ' best' : ''}">${vals[t] == null ? (why[t] ? `<span class="wrong" title="${esc(why[t])}">wrong</span>` : '–') : esc(fmt(vals[t]))}</td>`).join('');
   };
+  // A step that ran but never gave a correct result has no median: say so.
+  const stepCell = (c, step) => cell(per(t => med(c.id, t, step)), secs, true,
+    per(t => { const r = res(c.id, t), x = r && r.steps[step]; return x && x.median == null && x.excluded ? 'every run of this step gave a wrong result or failed' : ''; }));
   const per = f => Object.fromEntries(TOOLS.map(t => [t, f(t)]));
   const rows = D.cases.map(c => {
     const ls = per(t => c.fleet_of ? null : sv(c, t, 'lines'));
     const ps = per(t => { const s = propScore(c.id, t); return s ? s.pass : null; });
     const tot = TOOLS.map(t => propScore(c.id, t)).find(Boolean);
-    return `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${cell(ls, num)}${cell(per(t => med(c.id, t, 'apply_v1')), secs)}${cell(per(t => med(c.id, t, 'noop_v1')), secs)}${cell(per(t => med(c.id, t, 'apply_v2')), secs)}${cell(ps, x => tot ? `${x}/${tot.total}` : x, false)}</tr>`;
+    return `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${cell(ls, num)}${stepCell(c, 'apply_v1')}${stepCell(c, 'noop_v1')}${stepCell(c, 'apply_v2')}${cell(ps, x => tot ? `${x}/${tot.total}` : x, false)}</tr>`;
   }).join('');
 
   const gaps = TOOLS.map(t => {
     const g = [];
     cs.forEach(c => (c.tools[t] && c.tools[t].notes && c.tools[t].notes.gaps || []).forEach(x => g.push({...x, c})));
     if (!g.length) return '';
-    return `<div><h3 class="c-${t}">${NAME[t]} <span class="note">· ${g.length}</span></h3><ul class="plain">${g.map(x => `<li><strong>${esc(x.missing)}</strong> — ${esc(x.workaround)} <a href="#case-${esc(x.c.id)}">${esc(x.c.id)}</a></li>`).join('')}</ul></div>`;
+    return `<div><h3 class="c-${t}">${NAME[t]} <span class="note">· ${g.length}</span></h3><ul class="plain">${g.map(x => `<li>${esc(firstSentence(x.missing))} <a href="#case-${esc(x.c.id)}">${esc(x.c.id)}</a></li>`).join('')}</ul></div>`;
   }).join('');
 
   return `
@@ -229,7 +249,7 @@ function overview() {
   </div></section>
   <section class="band"><div class="wrap">
     <h2>Building blocks the tools lacked</h2>
-    <p class="lead" style="margin:8px 0 16px">Reported by the implementations: where the tool had no resource, module or operation for the job, and what replaced it.</p>
+    <p class="lead" style="margin:8px 0 16px">Reported by the implementations: where the tool had no resource, module or operation for the job. Each case's page says what replaced it.</p>
     <div class="two">${gaps || '<p class="note">No gaps recorded yet.</p>'}</div>
   </div></section>`;
 }
