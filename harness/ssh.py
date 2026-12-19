@@ -10,6 +10,15 @@ from .paths import KEY, STATE
 SSH_CONFIG = os.path.join(STATE, "ssh", "config")
 
 
+def ensure_local_key():
+    """The benchmark's own ssh key, made on first use, so droplets never
+    need the user's keys."""
+    if not os.path.exists(KEY):
+        os.makedirs(os.path.dirname(KEY), exist_ok=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "tend-bench", "-f", KEY], check=True)
+    return KEY
+
+
 def write_ssh_config(path=SSH_CONFIG, key=KEY):
     """The one ssh client config every tool is pointed at (ssh -F), so that
     they all connect the same way: same key, no host key checks."""

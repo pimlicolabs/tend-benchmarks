@@ -43,6 +43,7 @@ touch /var/lib/bench-ready
 
 
 def user_data():
+    ssh.ensure_local_key()
     with open(KEY + ".pub") as f:
         pub = f.read().strip()
     return f"""#cloud-config

@@ -6,8 +6,13 @@ twelve use cases, written in each tool, applied to fresh DigitalOcean droplets
 and checked by the same tool-agnostic scripts. Built to be re-run: point it at
 a new tend version and compare the runs.
 
+Needs `doctl` (authenticated), `uv`, `rsync`, `ssh` and Python 3.11+ on the
+machine that starts the run, and a clone of tend at the path in `bench.json`
+(`~/tend`). Go is downloaded to `.tools/` at the version tend's `go.mod` asks
+for; the benchmark makes its own ssh key in `.state/` on first use.
+
 ```sh
-./bench tools install                  # pinned Ansible and pyinfra, tend built from its repo
+./bench tools install                  # once per machine: pinned Ansible and pyinfra, tend built from its repo
 ./bench run --label baseline           # droplets up, every case x tool x repetition, droplets down
 ./bench site                           # results web app in web/dist/
 python3 -m http.server -d web/dist 8000

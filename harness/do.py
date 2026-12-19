@@ -5,6 +5,7 @@ import json
 import subprocess
 import os
 
+from . import ssh
 from .paths import KEY, STATE, config
 
 TAG = "tend-bench"
@@ -43,6 +44,8 @@ def key_fingerprint():
 
 
 def ensure_key():
+    """Register the benchmark's own ssh key with DigitalOcean."""
+    ssh.ensure_local_key()
     fp = key_fingerprint()
     keys = doctl("compute", "ssh-key", "list") or []
     if not any(k["fingerprint"] == fp for k in keys):
