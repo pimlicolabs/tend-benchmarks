@@ -1,0 +1,75 @@
+# Working in this repository
+
+Benchmarks of tend against Ansible and pyinfra. Read before changing anything:
+
+- `README.md`: what is measured and why, the fairness rules, the caveats.
+- `AUTHORING.md`: how a case and its implementations are written and validated.
+- `JUDGING.md`: the declarativeness rubric behind `judgements.json`.
+
+`./bench -h` lists every command.
+
+## Rules
+
+- **Droplets.** Create, rebuild and delete droplets only through `./bench`.
+  It touches nothing but droplets tagged `tend-bench` (runs) or
+  `tend-bench-dev` (authoring). The DigitalOcean account has other people's
+  droplets and a 30-droplet limit; a run uses 12. Never delete a droplet by
+  hand. After an interrupted run, `./bench infra down` removes its droplets;
+  `./bench dev down <name>` removes a dev droplet. Before you finish, check
+  that `./bench dev list` is empty and that no run droplets are left.
+- **Fairness.** Every change to an implementation gets the same scrutiny
+  whichever tool it is in. Never make one tool's case easier, or another's
+  harder, to move a number. A harness change applies to all tools alike.
+- **Results are data.** Never edit `results/`. A run that went wrong is
+  deleted whole and run again, never patched.
+- **Scratch files go outside the repository**, screenshots and browser logs
+  included.
+
+## Benchmark a new tend version
+
+```sh
+git -C ~/tend fetch --tags
+./bench run --tend-ref <ref> --label tend-<version>   # ~80 min: run it in the background
+./bench site
+```
+
+The run prints a line per scenario and saves results after each one, so a
+long run can be watched in its output. It deletes its droplets at the end.
+Commit `results/<run>/` (logs are ignored), then update the web app (below).
+
+If tend's CLI output or flags changed, fix the tend adapter in
+`harness/tools.py` first. It reads "No changes: the host matches the
+config.", the "Plan: …" counts, and the exit codes of `plan
+--detailed-exitcode` and `apply -y`. Check it on one case before a full run:
+`./bench dev up t && ./bench scenario tend firewall t --reset && ./bench dev down t`.
+
+## Change an implementation
+
+For example, when a new tend resource replaces an `exec` workaround:
+
+1. Edit `cases/<case>/<tool>/v1` and `v2`, following `AUTHORING.md`.
+2. Pass the scenario on a fresh droplet:
+   `./bench dev up t && ./bench scenario <tool> <case> t --reset --logdir /tmp/x && ./bench dev down t`.
+   `--reset` takes dev droplet names, not addresses.
+3. Update the case's entries in `notes.json` (what is missing now, review
+   notes) and `judgements.json` (re-score with `JUDGING.md`). Nothing
+   regenerates them, and they describe the code shown on the site.
+4. Commit on its own, so runs before and after it are told apart by the
+   Bench commit on the site's Runs page.
+
+## Change the harness
+
+Smoke-test it with a small real run, then delete that run's results:
+`./bench run --cases firewall --reps 1 --pool-size 1 --label smoke`.
+Verify-script timing is not part of a step's time; only the tool's own
+command is timed.
+
+## Web app
+
+`./bench site` builds `web/dist/` from `cases/`, `results/`, `notes.json`
+and `judgements.json`. Preview it with `python3 -m http.server -d web/dist`.
+A browser keeps the old `app.js` across reloads: open a new one after a
+rebuild. It is published as a private claude.ai artifact, slug
+`44624538-763d-4b5d-8575-d464c40d13b1`. Update that artifact with
+`index.html`, `app.js`, `style.css` and `data.json` from `web/dist/`; don't
+create a new one.

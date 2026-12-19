@@ -180,6 +180,7 @@ web/src/            the web app; ./bench site writes web/dist/
 CASES.md            the cases and their briefs
 AUTHORING.md        how to write a case or an implementation
 JUDGING.md          the declarativeness rubric
+AGENTS.md           how agents (and people) run and change the benchmark
 ```
 
 Droplets are created with `doctl` (it must be authenticated) and tagged

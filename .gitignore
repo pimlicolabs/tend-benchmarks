@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 results/*/logs/
 web/dist/
+/.playwright-cli/
+/*.png
