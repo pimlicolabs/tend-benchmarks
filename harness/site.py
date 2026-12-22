@@ -1,5 +1,6 @@
 """Build the results web app: web/src/ copied to web/dist/, plus data.json
-made from every run in results/ and the cases as they are in the repository.
+made from every run in results/, each with the cases, notes and judgements as
+they were when it ran.
 
   ./bench site                      # then: python3 -m http.server -d web/dist
 """
@@ -9,9 +10,12 @@ import json
 import os
 import shutil
 import statistics
+import subprocess
+import sys
+import tempfile
 
 from . import static
-from .paths import CASES, RESULTS, ROOT, case_meta, list_cases
+from .paths import CASES, RESULTS, ROOT, config
 from .tools import TOOL_NAMES
 
 SRC = os.path.join(ROOT, "web", "src")
@@ -76,13 +80,46 @@ def _diff(a, b):
     return "\n".join(out)
 
 
-def _cases(stat):
-    notes_all = _json(os.path.join(ROOT, "notes.json"), {})
-    judge = _json(os.path.join(ROOT, "judgements.json"), {})
+def _git(*args, repo=ROOT):
+    p = subprocess.run(["git", "-C", os.path.expanduser(repo), *args], text=True, capture_output=True)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def _notes_commit(commit):
+    """The newest commit whose cases/ is the one at commit: notes and
+    judgements are often corrected after a run, and still describe its code."""
+    tree = _git("rev-parse", f"{commit}:cases")
+    for sha in (_git("rev-list", "HEAD") or "").split():
+        if _git("rev-parse", f"{sha}:cases") == tree:
+            return sha
+    return commit
+
+
+def _snapshot(commit, stat):
+    """The cases at a commit, with the notes and judgements about them."""
+    notes = _notes_commit(commit)
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(f"git -C '{ROOT}' archive {commit} cases | tar -x -C '{d}'", shell=True, check=True)
+        return _cases(stat, os.path.join(d, "cases"),
+                      json.loads(_git("show", f"{notes}:notes.json") or "{}"),
+                      json.loads(_git("show", f"{notes}:judgements.json") or "{}"))
+
+
+def _tend_name(version):
+    """How the site names a tend build: its release tag, or main and the
+    commit. version is what a run records: "<commit> (<ref>)"."""
+    sha = (version or "").split(" ")[0]
+    tag = sha and _git("describe", "--tags", "--exact-match", sha, repo=config()["tools"]["tend"]["repo"])
+    return tag or (f"main {sha[:7]}, unreleased" if sha else "unknown")
+
+
+def _cases(stat, root, notes_all, judge):
     out = []
-    for c in list_cases():
-        meta = case_meta(c)
-        entry = {"id": c, **meta, "spec": _read(os.path.join(CASES, c, "spec.md"), ""), "tools": {}}
+    for c in sorted(os.listdir(root)):
+        meta = _json(os.path.join(root, c, "case.json"))
+        if meta is None:
+            continue
+        entry = {"id": c, **meta, "spec": _read(os.path.join(root, c, "spec.md"), ""), "tools": {}}
         if "fleet_of" not in meta:
             for t in TOOL_NAMES:
                 s = stat.get(c, {}).get(t)
@@ -90,8 +127,8 @@ def _cases(stat):
                     continue
                 kinds = {f["path"]: f["kind"] for f in s["v1"]["files"]}
                 kinds2 = {f["path"]: f["kind"] for f in (s["v2"] or {"files": []})["files"]}
-                v1 = _files(os.path.join(CASES, c, t, "v1"), kinds)
-                v2 = _files(os.path.join(CASES, c, t, "v2"), kinds2)
+                v1 = _files(os.path.join(root, c, t, "v1"), kinds)
+                v2 = _files(os.path.join(root, c, t, "v2"), kinds2)
                 entry["tools"][t] = {
                     "static": s,
                     "v1": v1,
@@ -99,8 +136,8 @@ def _cases(stat):
                     "notes": notes_all.get(c, {}).get(t),
                     "judge": judge.get(c, {}).get(t),
                 }
-        entry["verify"] = _read(os.path.join(CASES, c, "verify.sh"), "")
-        entry["drift"] = _read(os.path.join(CASES, c, "drift.sh"), "")
+        entry["verify"] = _read(os.path.join(root, c, "verify.sh"), "")
+        entry["drift"] = _read(os.path.join(root, c, "drift.sh"), "")
         out.append(entry)
     return out
 
@@ -113,9 +150,10 @@ def _agg(values):
 
 
 def _runs():
-    runs = []
+    """Every run, and by commit the cases the runs used."""
+    runs, snapshots = [], {}
     if not os.path.isdir(RESULTS):
-        return runs
+        return runs, snapshots
     for rid in sorted(os.listdir(RESULTS)):
         r = _json(os.path.join(RESULTS, rid, "results.json"))
         if not r:
@@ -165,18 +203,27 @@ def _runs():
                                             "bench_dirty", "environment", "reps", "tools", "design",
                                             "completed", "expected", "missing", "lanes")}
                     | {"cases": cases, "static": stat,
+                       "tend_name": _tend_name(((r.get("tools") or {}).get("tend") or {}).get("version")),
                        "steal_pct": {t: round(statistics.mean(v), 2) for t, v in steal.items()}})
-    return runs
+        if r["bench_commit"] not in snapshots:
+            snapshots[r["bench_commit"]] = _snapshot(r["bench_commit"], r.get("static") or {})
+    return runs, snapshots
 
 
 def build():
-    stat = static.collect()
+    runs, snapshots = _runs()
+    if not runs:
+        snapshots["current"] = _cases(static.collect(), CASES, _json(os.path.join(ROOT, "notes.json"), {}),
+                                      _json(os.path.join(ROOT, "judgements.json"), {}))
+    elif _git("status", "--porcelain", "cases") or \
+            _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"):
+        print("note: cases/ has changed since the newest run; the site shows each run's own cases", file=sys.stderr)
     data = {
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "tools": TOOL_NAMES,
         "steps": STEPS,
-        "cases": _cases(stat),
-        "runs": _runs(),
+        "snapshots": snapshots,
+        "runs": runs,
         "method": _read(os.path.join(ROOT, "README.md"), "") + "\n\n" + _read(os.path.join(ROOT, "JUDGING.md"), ""),
     }
     shutil.rmtree(DIST, ignore_errors=True)
@@ -189,5 +236,5 @@ def build():
 def main(a):
     data = build()
     size = os.path.getsize(os.path.join(DIST, "data.json"))
-    print(f"web/dist/ built: {len(data['cases'])} cases, {len(data['runs'])} runs, data.json {size // 1024} KB")
+    print(f"web/dist/ built: {len(data['runs'])} runs, data.json {size // 1024} KB")
     print("view: python3 -m http.server -d web/dist 8000")

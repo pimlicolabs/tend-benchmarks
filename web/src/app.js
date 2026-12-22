@@ -24,6 +24,7 @@ const PROP = {
   idempotent_v2: 'Apply after the edit changes nothing',
 };
 let D = null, RUN = null;
+// D.cases is the picked run's: the code, notes and scores as they were when it ran.
 const ui = {tool: 'tend', view: 'v1'};
 
 const secs = x => x == null ? '–' : x < 60 ? `${x < 10 ? x.toFixed(1) : Math.round(x)} s` : `${Math.floor(x / 60)} m ${String(Math.round(x % 60)).padStart(2, '0')} s`;
@@ -255,6 +256,7 @@ function overview() {
 }
 
 function versionOf(t) {
+  if (RUN && t === 'tend') return RUN.tend_name;
   if (RUN && RUN.tools && RUN.tools[t] && RUN.tools[t].version) return RUN.tools[t].version;
   return '';
 }
@@ -359,6 +361,32 @@ function caseView(id) {
   </div></section>`;
 }
 
+// tend's own numbers, one column per run, over the cases every run has a value for.
+function acrossVersions() {
+  const saved = RUN;
+  const col = D.runs.map(r => {
+    setRun(r);
+    const cs = single(), by = f => Object.fromEntries(cs.map(c => [c.id, f(c)]));
+    const out = {
+      lines: by(c => sv(c, 'tend', 'lines')), escapes: by(c => sv(c, 'tend', 'escapes')),
+      judge: by(c => c.tools.tend && c.tools.tend.judge ? c.tools.tend.judge.score : null),
+      pass: by(c => (propScore(c.id, 'tend') || {}).pass),
+    };
+    ['apply_v1', 'noop_v1', 'apply_v2'].forEach(s => { out[s] = by(c => med(c.id, 'tend', s)); });
+    return out;
+  });
+  setRun(saved);
+  const row = (label, key, fmt, mean) => {
+    const ids = Object.keys(col[0][key]).filter(id => col.every(x => x[key][id] != null));
+    const v = col.map(x => ids.reduce((a, id) => a + x[key][id], 0) / (mean ? ids.length || 1 : 1));
+    return `<tr><td>${label} <span class="note">· ${ids.length} cases</span></td>${v.map(x => `<td class="n">${ids.length ? fmt(x) : '–'}</td>`).join('')}</tr>`;
+  };
+  return `<h2 style="margin-top:32px">tend across versions</h2><p class="lead" style="margin:8px 0 14px">tend alone, each version with the configs written for it. Times are sums of per-case medians over the cases where every version gave a correct result.</p>
+  <div class="scroll"><table><thead><tr><th></th>${D.runs.map(r => `<th class="n">${esc(optionName(r))}</th>`).join('')}</tr></thead><tbody>
+  ${row('Lines of configuration', 'lines', num)}${row('Shell escape hatches', 'escapes', num)}${row('Declarative, judged (1–5, mean)', 'judge', x => x.toFixed(1), true)}${row('Checks passed', 'pass', num)}${row('First deploy', 'apply_v1', secs)}${row('No-op apply', 'noop_v1', secs)}${row('Apply an edit', 'apply_v2', secs)}
+  </tbody></table></div>`;
+}
+
 function runsView() {
   if (!D.runs.length) return '<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin-top:12px">No runs yet. Start one with <code>./bench run</code>.</p></div></section>';
   const cs = single();
@@ -373,8 +401,8 @@ function runsView() {
     const v = t => r.tools && r.tools[t] ? r.tools[t].version : '–';
     return `<tr><td><a href="#overview" data-run="${esc(r.id)}">${esc(r.id)}</a></td><td>${esc(r.label || '')}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
   }).join('');
-  const trend = D.runs.length > 1 ? `<h2 style="margin-top:32px">tend across runs</h2><p class="lead" style="margin:8px 0 14px">First deploy, sum of medians over the cases each run has for every tool.</p><div class="board">${D.runs.map(r => { const x = tot(r); return `<div class="metric"><h3>${esc(r.label || r.id)}<small>${esc(r.tools && r.tools.tend ? r.tools.tend.version : '')}</small></h3>${bars(x.f.sum, secs)}</div>`; }).join('')}</div>` : '';
-  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Every recorded run. Pick one in the header to show it everywhere. To benchmark a new tend version: <code>./bench run --tend-ref &lt;ref&gt; --label &lt;name&gt;</code>, then <code>./bench site</code>. Bench is the commit of the cases and implementations each run used (+ when it had uncommitted changes): runs are comparable when it matches.</p>
+  const trend = D.runs.length > 1 ? acrossVersions() : '';
+  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Every recorded run. Pick a tend version in the header to show its run everywhere: the measurements, and the code, notes and scores as they were when it ran. To benchmark a new tend version: <code>./bench run --tend-ref &lt;ref&gt; --label &lt;name&gt;</code>, then <code>./bench site</code>. Bench is the commit of the cases and implementations each run used (+ when it had uncommitted changes): the tools' times are comparable between runs when it matches.</p>
   <div class="scroll"><table><thead><tr><th>Run</th><th>Label</th><th title="commit of this repository: cases and implementations">Bench</th><th>tend</th><th>Ansible</th><th>pyinfra</th><th class="n">Reps</th>${TOOLS.map(t => `<th class="n c-${t}">First deploy ${NAME[t]}</th>`).join('')}${TOOLS.map(t => `<th class="n c-${t}">No-op ${NAME[t]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${trend}</div></section>`;
 }
 
@@ -400,10 +428,25 @@ function render() {
   });
 }
 
+function setRun(r) {
+  RUN = r;
+  D.cases = D.snapshots[r ? r.bench_commit : 'current'] || [];
+}
+
+// A version benchmarked more than once is told apart by the run's label.
+function optionName(r) {
+  const twice = D.runs.filter(x => x.tend_name === r.tend_name).length > 1;
+  return r.tend_name + (twice ? ` · ${r.label || r.id}` : '');
+}
+
 function pickRun(id) {
-  RUN = D.runs.find(r => r.id === id) || D.runs[D.runs.length - 1] || null;
-  try { if (RUN) localStorage.setItem('tend-bench-run', RUN.id); } catch (e) { /* storage unavailable */ }
+  setRun(D.runs.find(r => r.id === id) || D.runs[D.runs.length - 1] || null);
   $('#run').value = RUN ? RUN.id : '';
+}
+
+// Only a choice the reader made is kept, so others get the newest run.
+function keepRun() {
+  try { if (RUN) localStorage.setItem('tend-bench-version', RUN.id); } catch (e) { /* storage unavailable */ }
 }
 
 $('#app').addEventListener('click', e => {
@@ -417,16 +460,16 @@ $('#app').addEventListener('click', e => {
     return;
   }
   const a = e.target.closest('a[data-run]');
-  if (a) pickRun(a.dataset.run);
+  if (a) { pickRun(a.dataset.run); keepRun(); }
 });
-$('#run').addEventListener('change', e => { pickRun(e.target.value); render(); });
+$('#run').addEventListener('change', e => { pickRun(e.target.value); keepRun(); render(); });
 addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 fetch('data.json').then(r => r.json()).then(d => {
   D = d;
-  $('#run').innerHTML = D.runs.length ? D.runs.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(r.label ? `${r.label} · ${r.id}` : r.id)}</option>`).join('') : '<option value="">no runs yet</option>';
+  $('#run').innerHTML = D.runs.length ? D.runs.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(optionName(r))}</option>`).join('') : '<option value="">no runs yet</option>';
   let saved = null;
-  try { saved = localStorage.getItem('tend-bench-run'); } catch (e) { /* storage unavailable */ }
+  try { saved = localStorage.getItem('tend-bench-version'); } catch (e) { /* storage unavailable */ }
   pickRun(saved);
   $('#gen').textContent = `Built ${D.generated}.`;
   render();
