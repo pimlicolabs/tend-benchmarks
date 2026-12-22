@@ -30,11 +30,12 @@ download "node_exporter" {
   sha256 = local.node_exporter_sha256
 }
 
-# tend has no archive resource: tar extracts the binary. The archive's files
-# belong to uid 1001, hence --no-same-owner; tar replaces the file rather than
-# writing into the running binary. A new tarball runs the command again through
-# the trigger; the guard covers what tend cannot see on a file a command wrote,
-# its owner and mode.
+# tar extracts the binary alone: tend's archive resource extracts everything
+# in the tarball, LICENSE and NOTICE too. The archive's files belong to uid
+# 1001, hence --no-same-owner; tar replaces the file rather than writing into
+# the running binary. A new tarball runs the command again through the trigger;
+# the guard covers what tend cannot see on a file a command wrote, its owner
+# and mode.
 exec "node_exporter_binary" {
   command  = "tar -xzf ${download.node_exporter.path} -C /usr/local/bin --strip-components=1 --no-same-owner ${local.node_exporter_release}/node_exporter"
   unless   = "test \"$(stat -c '%U:%G %a' /usr/local/bin/node_exporter)\" = 'root:root 755'"

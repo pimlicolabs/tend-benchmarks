@@ -10,11 +10,8 @@ locals {
   }
 }
 
-# tend has no group resource, and user has no groups attribute.
-exec "admins_group" {
-  command = "groupadd admins"
-  unless  = "getent group admins"
-  undo    = "groupdel admins"
+group "admins" {
+  name = "admins"
 }
 
 user "admin" {
@@ -22,14 +19,7 @@ user "admin" {
   name     = each.key
   home     = "/home/${each.key}"
   shell    = "/bin/bash"
-}
-
-exec "admins_member" {
-  for_each   = local.admins
-  command    = "gpasswd -a ${each.key} admins"
-  unless     = "id -nG ${each.key} | grep -qw admins"
-  undo       = "gpasswd -d ${each.key} admins"
-  depends_on = [exec.admins_group, user.admin]
+  groups   = [group.admins.name]
 }
 
 directory "home" {
@@ -60,6 +50,6 @@ file "authorized_keys" {
 file "admins_sudoers" {
   path     = "/etc/sudoers.d/admins"
   mode     = "0440"
-  content  = "%admins ALL=(ALL) NOPASSWD:ALL\n"
+  content  = "%${group.admins.name} ALL=(ALL) NOPASSWD:ALL\n"
   validate = "visudo -cf %s"
 }

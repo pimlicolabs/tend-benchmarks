@@ -1,7 +1,7 @@
 # Kernel parameters, persisted in a sysctl.d file that systemd-sysctl loads
-# at boot. tend has no sysctl resource: each parameter is also set in the
-# running kernel by a guarded `sysctl -w`, so a value changed by hand is set
-# back by the next apply.
+# at boot. tend's sysctl resource writes a file of its own per parameter, not
+# this one, so each parameter is also set in the running kernel by a guarded
+# `sysctl -w`: a value changed by hand is set back by the next apply.
 
 locals {
   sysctl = {

@@ -6,9 +6,9 @@ file "backup_etc" {
   content = file("files/backup-etc")
 }
 
-# tend has no cron resource: each job is a file in /etc/cron.d, which cron
-# re-reads when it changes. No dot in the name, or cron ignores the file.
-file "backup_etc_cron" {
-  path    = "/etc/cron.d/backup-etc"
-  content = "15 3 * * * root ${file.backup_etc.path}\n"
+cron_job "backup_etc" {
+  name     = "backup-etc"
+  user     = "root"
+  schedule = "15 3 * * *"
+  command  = file.backup_etc.path
 }

@@ -3,7 +3,7 @@
 
 apt_repository "docker" {
   name       = "docker"
-  uri        = "https://download.docker.com/linux/ubuntu"
+  url        = "https://download.docker.com/linux/ubuntu"
   suite      = host.os.codename
   components = ["stable"]
   key        = file("files/docker.asc")

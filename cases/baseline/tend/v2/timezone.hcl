@@ -1,6 +1,7 @@
-# The system timezone. timedatectl sets the /etc/localtime link and tells
-# systemd-timedated; Ubuntu also keeps the zone's name in /etc/timezone,
-# which timedatectl leaves alone.
+# The system timezone, exactly UTC: tend's timezone resource would write
+# Etc/UTC, the zone that UTC is an alias of on Ubuntu. timedatectl sets the
+# /etc/localtime link and tells systemd-timedated; Ubuntu also keeps the
+# zone's name in /etc/timezone, which timedatectl leaves alone.
 
 locals {
   timezone = "UTC"

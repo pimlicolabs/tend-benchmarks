@@ -17,31 +17,18 @@ file "postgresql_conf" {
   depends_on = [apt_package.postgresql]
 }
 
-# The whole file: the distribution's rules, then the application's.
-file "pg_hba" {
+# The application's rule, after the distribution's.
+file_line "pg_hba" {
   path       = "/etc/postgresql/16/main/pg_hba.conf"
-  owner      = "postgres"
-  group      = "postgres"
-  mode       = "0640"
-  content    = <<-EOT
-    # TYPE  DATABASE        USER            ADDRESS                 METHOD
-    local   all             postgres                                peer
-    local   all             all                                     peer
-    host    all             all             127.0.0.1/32            scram-sha-256
-    host    all             all             ::1/128                 scram-sha-256
-    local   replication     all                                     peer
-    host    replication     all             127.0.0.1/32            scram-sha-256
-    host    replication     all             ::1/128                 scram-sha-256
-
-    host    appdb           app             192.168.0.0/16          scram-sha-256
-  EOT
+  line       = "host appdb app 192.168.0.0/16 scram-sha-256"
+  regexp     = "^host\\s+appdb\\s+app\\s"
   depends_on = [apt_package.postgresql]
 }
 
 systemd_service "postgresql" {
   name           = "postgresql"
   trigger_action = "reload"
-  triggers       = [file.pg_hba]
+  triggers       = [file_line.pg_hba]
 }
 
 # The drop-in's settings take effect on a restart. Not a trigger on the

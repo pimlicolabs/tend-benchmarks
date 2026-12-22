@@ -2,7 +2,7 @@
   "baseline": {
     "tend": {
       "score": 4,
-      "rationale": "Packages, motd, /etc/timezone, the journald drop-in and both services are resources, and iotop is uninstalled by leaving the for_each set. The timezone is one exec (`timedatectl set-timezone`) with a hand-written `unless` guard and `irreversible`; it stands in for a timezone resource tend lacks. The journald restart is a `triggers` attribute wired by hand."
+      "rationale": "Packages, the templated motd, the journald directory and drop-in, and both services are resources ordered by references and depends_on, and iotop is uninstalled by dropping it from the for_each set. v1 sets the zone with the timezone resource alone; v2 replaces it with an exec, `timedatectl set-timezone` with an `unless` that compares `timedatectl show`, marked irreversible, plus a file resource for /etc/timezone. The building block exists and v1 uses it, but it records the alias UTC as Etc/UTC and v2 requires the name to be exactly UTC, so the spec's end state rules it out there. The journald restart is a trigger wired by hand on the service."
     },
     "ansible": {
       "score": 4,
@@ -16,7 +16,7 @@
   "binary-service": {
     "tend": {
       "score": 4,
-      "rationale": "User, directory, checksummed download and the unit with its service are resources, and the old tarball goes away because the download's path changes. The binary is installed by one exec (`tar -xzf`) with an `unless` guard on owner and mode, an `undo` and a trigger; it stands in for an archive resource tend lacks. Two `triggers` are wired by hand, on the exec and on the service."
+      "rationale": "The user, the directory, the checksummed download and the unit (a templated systemd_service) are resources ordered by references and depends_on, and the old tarball goes away because its download declaration is replaced, not through a removal step. The binary is one exec: `tar` extracting the single member, with an `unless` that checks the file's owner and mode, an `undo`, and a trigger on the download; the service is restarted through a trigger on that exec. The exec stands in for something tend lacks: archive extracts a whole tarball into a directory, and the usual pairing with a symlink is ruled out by the spec, which wants a regular file in /usr/local/bin."
     },
     "ansible": {
       "score": 4,
@@ -30,7 +30,7 @@
   "cron-logrotate": {
     "tend": {
       "score": 5,
-      "rationale": "Everything is a file or directory resource: the script, one /etc/cron.d file per job, the log directory and the logrotate policy. tend has no cron resource, but a cron.d file states the end state in full and needs no shell. The cleanup job is removed in v2 by deleting its file, and nothing depends on text order or triggers."
+      "rationale": "The script, the two cron_job resources, the log directory and the logrotate file are all resources, with no exec and no triggers. The references between them (the job's command is the script's path, the policy uses the directory's path) give the order, and v2 removes the cleanup job by deleting its file from the config."
     },
     "ansible": {
       "score": 4,
@@ -43,8 +43,8 @@
   },
   "docker-compose": {
     "tend": {
-      "score": 3,
-      "rationale": "The apt repository with its pinned key, the packages, both services, the user, the directories and the compose file are resources ordered by `depends_on`, and v2 needs no removal step. Three parts are execs with hand-written `unless` guards and `undo` commands: `gpasswd -a` for the docker group, `docker pull` for the image and `docker compose up` for the project. Each stands in for something tend lacks: a groups attribute on user, an image resource and a compose resource. That is about a third of the spec, including its main subject."
+      "score": 4,
+      "rationale": "The apt repository with its pinned key, the packages, both services, the deploy user and home, the project directory and the templated compose file are resources ordered by depends_on and references. The project itself is two execs: `docker pull` guarded by `docker image inspect` with `undo = docker image rm`, and `docker compose up -d` guarded by `compose ps --status running`, with an `undo` and a trigger on the compose file. They stand in for something tend lacks: it has no Docker image or compose resource. v2 changes only the two locals; the old image is deleted through the exec's undo, not by a removal step."
     },
     "ansible": {
       "score": 4,
@@ -57,8 +57,8 @@
   },
   "firewall": {
     "tend": {
-      "score": 2,
-      "rationale": "Only the ufw package is a resource. The defaults, each rule and the enable are execs (`ufw default`, `ufw allow`, `ufw --force enable`) with hand-written grep guards, because tend has no firewall resource. The rule list is data, the order comes from `depends_on`, and the 80/tcp rule is deleted through `undo` when it leaves the list, but the file still reads as what to run and when to skip it."
+      "score": 4,
+      "rationale": "The package, one firewall_port per port (for_each, plus the sourced 8443 rule in v2) and the firewall resource are resources; there is no exec, the ssh rule comes before the firewall is turned on through depends_on, and port 80 is closed by dropping it from the set. The two default policies are not attributes of the firewall resource (it accepts any refusal of incoming traffic and leaves outgoing alone), so they are file_line resources on /etc/default/ufw, with a trigger wired by hand so that the firewall reloads when a line changes. That part reaches the live policy through the trigger, not through a resource that compares it."
     },
     "ansible": {
       "score": 4,
@@ -85,8 +85,8 @@
   },
   "line-edits": {
     "tend": {
-      "score": 1,
-      "rationale": "All three edits are execs: an awk program for the /etc/hosts block, an if/grep/sed/echo script for APP_ENV and a sed for UMASK, each with a hand-written `unless` guard and an `undo`. tend has no resource for a line or a block in a file, so the shell stands in for missing primitives. No resource states any of the end state; only the values in `locals` are declared."
+      "score": 5,
+      "rationale": "One file_block for the marked block in /etc/hosts and two file_line resources for APP_ENV and UMASK, each owning only its own lines; there is no exec and no trigger, and nothing depends on order. v2 moves db.internal and drops cache.internal by editing the block's content, with no removal step."
     },
     "ansible": {
       "score": 5,
@@ -128,7 +128,7 @@
   "postgres": {
     "tend": {
       "score": 3,
-      "rationale": "The package, the drop-in, the whole pg_hba.conf and the service with a reload trigger are resources, and the old pg_hba rule goes away by editing the file's content. The restart is an exec (`systemctl restart postgresql`) whose `unless` compares the pid file's mtime with the drop-in; it replaces a service trigger the author could not use, since a service has one trigger action and none fires in its first run. The role is an exec running a psql script and each database an exec running `createdb`, both with hand-written guards, because tend has no PostgreSQL resources. That is three of the spec's parts in shell."
+      "rationale": "The package, the drop-in, the pg_hba rule (a file_line whose regexp replaces the old rule in v2, so there is no removal step) and the service with a reload trigger are resources ordered by depends_on. The rest is three execs with hand-written guards: `systemctl restart postgresql` unless the pid file is newer than the drop-in, a psql script that creates the role and sets its password unless a login with that password succeeds, and `createdb` unless a pg_database query finds the database (a for_each over two databases in v2). The role and the databases stand in for something tend lacks, as it has no PostgreSQL resources; the restart stands in for a trigger the service cannot take, since a service has one trigger action and it is used for the reload. That is about a third of the spec, and most of what the case is about."
     },
     "ansible": {
       "score": 4,
@@ -141,8 +141,8 @@
   },
   "swap-sysctl": {
     "tend": {
-      "score": 2,
-      "rationale": "Only the limits file and the sysctl.d file are resources. The swap file (`fallocate`, `chmod`, `mkswap` with `creates`), `swapon`, the fstab line (sed and echo) and each live `sysctl -w` are execs with hand-written guards, because tend has no swap, fstab or sysctl resource. fs.file-max leaves by deleting its map entry, but four of the six blocks say what to run and when to skip it."
+      "score": 4,
+      "rationale": "The swap file is one swap_file resource, the limits file and the sysctl.d file are file resources, fs.file-max leaves by deleting its key from the map, and nothing depends on order. The live kernel values are one exec with for_each, `sysctl -w` with an `unless` that compares `sysctl -n`, marked irreversible. tend has a sysctl resource that sets the live value too, but it writes its own /etc/sysctl.d/tend-<key>.conf, and the spec requires the parameters in 90-bench.conf and in no other file, so the spec's end state rules it out."
     },
     "ansible": {
       "score": 3,
@@ -155,8 +155,8 @@
   },
   "users-ssh": {
     "tend": {
-      "score": 3,
-      "rationale": "Users, homes, .ssh directories, authorized_keys, the sudoers file and the sshd drop-in (both with `validate`) are resources, and bob's account, group and home go away by deleting his map entry. The group (`groupadd`) and each membership (`gpasswd -a`) are execs with guards and `undo`, because tend has no group resource and no groups attribute on user. The reload is an exec whose `unless` compares sshd's pid file with the drop-in's mtime; it replaces `trigger_action = \"reload\"`, which the author did not use because no trigger fires in a service's first run. That is three of the spec's parts in shell."
+      "score": 4,
+      "rationale": "The group, the users, their home and .ssh directories, the authorized_keys files and both validated config files (file with `validate`) are resources over one map of admins, ordered by references; bob's account, group and home go by deleting his entry from the map. The sshd reload is one exec, `systemctl reload ssh` with an `unless` comparing sshd's pid file with the drop-in and a trigger on the drop-in. A building block exists (systemd_service with `trigger_action = \"reload\"`); the config's comment says it would not reload on the first apply, which the spec requires, and the spec also wants the ssh units left unmanaged."
     },
     "ansible": {
       "score": 4,
