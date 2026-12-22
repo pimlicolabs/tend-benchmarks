@@ -191,7 +191,7 @@ function overview() {
   if (!RUN) lead.push('No benchmark run has been recorded yet: the line counts come from the implementations in the repository.');
 
   const lanes = RUN && RUN.lanes ? Object.keys(RUN.lanes).length : 0;
-  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}` : '';
+  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}${reusedNote(RUN)}` : '';
   const metric = (label, note, vals, fmt, lower = true) => `<div class="metric"><h3>${label}<small>${esc(note)}</small></h3>${bars(vals, fmt, lower)}</div>`;
 
   const board = [
@@ -399,7 +399,7 @@ function runsView() {
   const rows = D.runs.slice().reverse().map(r => {
     const x = tot(r);
     const v = t => r.tools && r.tools[t] ? r.tools[t].version : '–';
-    return `<tr><td><a href="#overview" data-run="${esc(r.id)}">${esc(r.id)}</a></td><td>${esc(r.label || '')}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
+    return `<tr><td><a href="#overview" data-run="${esc(r.id)}">${esc(r.id)}</a></td><td>${esc(r.label || '')}${r.reused ? ` <span class="note">${esc(r.reused.tools.map(t => NAME[t]).join(', '))} from ${esc(r.reused.runs.join(', '))}</span>` : ''}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
   }).join('');
   const trend = D.runs.length > 1 ? acrossVersions() : '';
   return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Every recorded run. Pick a tend version in the header to show its run everywhere: the measurements, and the code, notes and scores as they were when it ran. To benchmark a new tend version: <code>./bench run --tend-ref &lt;ref&gt; --label &lt;name&gt;</code>, then <code>./bench site</code>. Bench is the commit of the cases and implementations each run used (+ when it had uncommitted changes): the tools' times are comparable between runs when it matches.</p>
@@ -431,6 +431,13 @@ function render() {
 function setRun(r) {
   RUN = r;
   D.cases = D.snapshots[r ? r.bench_commit : 'current'] || [];
+}
+
+// "20261218-1537-initial" was measured on 2026-12-18.
+function reusedNote(r) {
+  if (!r.reused) return '';
+  const day = id => id.replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3');
+  return ` · ${r.reused.tools.map(t => NAME[t]).join(' and ')} measured on ${r.reused.runs.map(day).join(', ')}, with the same configs and versions`;
 }
 
 // A version benchmarked more than once is told apart by the run's label.

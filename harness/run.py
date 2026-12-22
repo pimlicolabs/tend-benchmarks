@@ -8,6 +8,8 @@ targets, all the same size, in the same region.
   - A controller runs one scenario at a time; the lanes run at the same time.
     While a scenario runs, the lane's other targets are rebuilt from the
     fresh image, so every scenario starts on a just-prepared host.
+  - With --reuse <run>, only tend runs, on the lanes it would have had, and the
+    other tools' scenarios come from that run, marked with its id.
   - Jobs go repetition by repetition, so a run stopped early still covers
     every case evenly. results.json is rewritten after every scenario.
 
@@ -133,9 +135,11 @@ class Lane:
     # --- jobs ---
 
     def jobs(self):
-        n = len(self.run.tools)
+        n = len(self.run.rotation)
         for rep in range(1, self.run.reps + 1):
-            tool = self.run.tools[(self.i + rep - 1) % n]
+            tool = self.run.rotation[(self.i + rep - 1) % n]
+            if tool not in self.run.tools:
+                continue
             for c in self.run.single:
                 yield tool, c, rep, 1
             for c in self.run.fleet:
@@ -225,6 +229,47 @@ class Lane:
             log(f"{self.name}: crashed:\n{traceback.format_exc()}")
 
 
+def reusable(run_id, cases, reps, cfg, image):
+    """An earlier run's Ansible and pyinfra scenarios, or an error if anything
+    that goes into their numbers is different now."""
+    with open(os.path.join(RESULTS, os.path.basename(run_id.rstrip("/")), "results.json")) as f:
+        old = json.load(f)
+    names = [t for t in tools.TOOL_NAMES if t != "tend"]
+    why = []
+    paths = ["harness/scenario.py", "harness/tools.py", "tools"]
+    for c in cases:
+        impl = case_meta(c).get("fleet_of", c)
+        paths += [f"cases/{c}/case.json"] + [f"cases/{impl}/{p}" for p in ("spec.md", "verify.sh", "drift.sh", *names)]
+    # against the working tree, so uncommitted changes count too
+    p = subprocess.run(["git", "-C", ROOT, "diff", "--name-only", old["bench_commit"], "--", *sorted(set(paths))],
+                       text=True, capture_output=True)
+    changed = p.stdout.split() if p.returncode == 0 else [f"(git: {p.stderr.strip()})"]
+    changed += _git("ls-files", "--others", "--exclude-standard", "--", *sorted(set(paths))).split()
+    if changed:
+        why.append("changed since: " + ", ".join(changed))
+    if targets.PREP not in _git("show", f"{old['bench_commit']}:harness/targets.py"):
+        why.append("the targets are prepared differently")
+    if old.get("bench_dirty"):
+        why.append("it ran from uncommitted changes")
+    for t in names:
+        if (old["tools"].get(t) or {}).get("version") != cfg["tools"][t]["version"]:
+            why.append(f"it has another version of {t}")
+    env = old["environment"]
+    for k in ("region", "image", "target_size", "controller_size", "fleet_hosts"):
+        if env[k] != cfg[k]:
+            why.append(f"another {k}")
+    if (env.get("image_info") or {}).get("id") != image.get("id"):
+        why.append("DigitalOcean has a newer build of the image")
+    found = {(s["tool"], s["case"], s["rep"]): s for s in old["scenarios"] if "error" not in s}
+    want = [(t, c, r) for r in range(1, reps + 1) for t in names for c in cases]
+    if any(k not in found for k in want):
+        why.append("it lacks some of the scenarios")
+    if why:
+        raise SystemExit(f"cannot reuse {old['id']}: {'; '.join(why)}. Do a full run instead.")
+    # a run that itself reused scenarios names where they were measured
+    return old, [{**found[k], "reused_from": found[k].get("reused_from", old["id"])} for k in want]
+
+
 class Run:
     def __init__(self, a):
         self.cfg = config()
@@ -233,7 +278,11 @@ class Run:
         if a.pool_size:
             self.cfg["pool_size"] = a.pool_size
         self.reps = self.cfg["reps"]
-        self.tools = a.tools.split(",") if a.tools else list(tools.TOOL_NAMES)
+        if a.reuse and a.tools:
+            raise SystemExit("--reuse runs tend alone: leave --tools out")
+        self.tools = ["tend"] if a.reuse else a.tools.split(",") if a.tools else list(tools.TOOL_NAMES)
+        # the tools the lanes rotate through; a lane skips one that is not run
+        self.rotation = list(tools.TOOL_NAMES) if a.reuse else self.tools
         cases = a.cases.split(",") if a.cases else list_cases()
         self.single = [c for c in cases if "fleet_of" not in case_meta(c)]
         self.fleet = [c for c in cases if "fleet_of" in case_meta(c)]
@@ -298,6 +347,13 @@ def collect(outdir):
 
 def main(a):
     r = Run(a)
+    image = do.image_info()
+    old = None
+    if a.reuse:
+        old, r.scenarios = reusable(a.reuse, r.single + r.fleet, r.reps, r.cfg, image)
+        source = sorted({s["reused_from"] for s in r.scenarios})
+        r.meta["reused"] = {"runs": source, "tools": [t for t in r.rotation if t not in r.tools]}
+        log(f"reusing {len(r.scenarios)} scenarios measured in {', '.join(source)}")
     os.makedirs(r.outdir, exist_ok=True)
     ssh.write_ssh_config()
     do.ensure_key()
@@ -305,11 +361,11 @@ def main(a):
         log("building tend")
         log(f"tend {tools.get('tend').install(ref=a.tend_ref, repo=a.tend_repo)}")
     r.meta["static"] = static.collect()
-    r.meta["environment"]["image_info"] = do.image_info()
+    r.meta["environment"]["image_info"] = image
     with LOCK:
         r.write()
 
-    lanes = [Lane(i, r) for i in range(len(r.tools))]
+    lanes = [l for l in (Lane(i, r) for i in range(len(r.rotation))) if any(l.jobs())]
     threads = [threading.Thread(target=l.provision) for l in lanes]
     for t in threads:
         t.start()
@@ -321,15 +377,15 @@ def main(a):
         for l in lanes:
             r.meta["lanes"][l.name] = {"controller": l.controller["name"], "installs": l.installs,
                                        "calibration_sha256_400mb_s": l.calibration}
-        for tool in r.tools:
-            r.meta["tools"][tool] = lanes[0].installs.get(tool, {})
+        for tool in r.rotation:
+            r.meta["tools"][tool] = lanes[0].installs.get(tool, {}) if tool in r.tools else old["tools"][tool]
         threads = [threading.Thread(target=l.work) for l in lanes]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
 
-    expected = sum(1 for l in lanes for _ in l.jobs())
+    expected = sum(1 for l in lanes for _ in l.jobs()) + sum(1 for s in r.scenarios if "reused_from" in s)
     done = sum(1 for s in r.scenarios if "error" not in s)
     with LOCK:
         r.meta["finished"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")

@@ -200,7 +200,7 @@ def _runs():
             if v:
                 steal.setdefault(sc["tool"], []).extend(v)
         runs.append({k: r.get(k) for k in ("id", "label", "started", "finished", "bench_commit",
-                                            "bench_dirty", "environment", "reps", "tools", "design",
+                                            "bench_dirty", "environment", "reps", "tools", "design", "reused",
                                             "completed", "expected", "missing", "lanes")}
                     | {"cases": cases, "static": stat,
                        "tend_name": _tend_name(((r.get("tools") or {}).get("tend") or {}).get("version")),

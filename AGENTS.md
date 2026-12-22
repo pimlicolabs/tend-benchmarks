@@ -33,6 +33,10 @@ git -C ~/tend fetch --tags
 ./bench site
 ```
 
+When nothing but tend and its implementations changed since a full run, add
+`--reuse <run-id>` (~15 min): Ansible and pyinfra are taken from that run.
+It refuses if they could have changed.
+
 The run prints a line per scenario and saves results after each one, so a
 long run can be watched in its output. It deletes its droplets at the end.
 Commit `results/<run>/` (logs are ignored), then update the web app (below).

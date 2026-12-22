@@ -212,6 +212,8 @@ def main(argv=None):
     s.add_argument("--tend-repo", help="path of the tend repository (default: bench.json)")
     s.add_argument("--label", help="run label, e.g. tend-v0.3.0")
     s.add_argument("--pool-size", type=int, help="targets per tool (default: bench.json)")
+    s.add_argument("--reuse", metavar="RUN", help="run tend only; take Ansible and pyinfra from this run, "
+                   "if nothing that goes into their numbers has changed")
     s.add_argument("--keep", action="store_true", help="keep the droplets afterwards")
     s.set_defaults(f=cmd_run)
 

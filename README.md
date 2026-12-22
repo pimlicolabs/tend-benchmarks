@@ -26,6 +26,14 @@ the commit it ran from. Only tend's builds change between such runs: the
 implementations, droplet sizes and the other tools' versions are pinned in
 this repository.
 
+If only tend and its implementations changed, add `--reuse <run>`: it runs
+tend alone, in about a quarter of the time, and takes Ansible's and
+pyinfra's scenarios from that run. It refuses when their implementations,
+the specs, the scripts, the steps, the versions or the Ubuntu image differ.
+The site says when they were measured. The tools were then not timed on the
+same day: four days apart, Ansible's and pyinfra's own totals differed by up
+to 9%, so do not read more into a smaller difference.
+
 When a tend release adds a resource that replaces a workaround here (the
 gaps on the overview page list them), update the tend implementation in a
 commit of its own and re-run. Each run records the commit of this repository
