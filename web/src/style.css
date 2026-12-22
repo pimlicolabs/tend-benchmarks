@@ -7,6 +7,8 @@
   --line:light-dark(#DDD8CD,#2C3035);
   --green:light-dark(#2E6B45,#8FD3A6);
   --tend:light-dark(#2E6B45,#8FD3A6);
+  --tend2:light-dark(#9CC2AA,#4C7A5C);
+  --tend2-ink:light-dark(#4F7560,#86AD94);
   --ansible:light-dark(#B5412F,#F08C7E);
   --pyinfra:light-dark(#3567A8,#9CC3F0);
   --good:light-dark(#2E6B45,#8FD3A6);
@@ -37,7 +39,10 @@ pre{margin:0;background:var(--code);color:#E9E6DF;font-size:13px;line-height:1.6
 nav{display:flex;flex-wrap:wrap;gap:4px 22px;font-weight:500;font-size:15px}
 nav a{color:var(--ink);text-decoration:none;padding-block:10px}
 nav a[aria-current=page]{color:var(--green);text-decoration:underline;text-underline-offset:6px}
-.runpick{margin-inline-start:auto;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.runpick{margin-inline-start:auto;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute)}
+.runpick label{display:flex;align-items:center;gap:8px}
+.runpick select{max-width:260px}
+@media(max-width:700px){.runpick{margin-inline-start:0;width:100%}.runpick label{width:100%}.runpick select{max-width:none;flex:1}}
 select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}
 button{cursor:pointer}
 select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
@@ -55,14 +60,16 @@ select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(
 .metric h3{font-size:15px;font-family:Inter,sans-serif;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}
 .metric h3 small{font-weight:400;color:var(--mute);font-size:13px}
 .row{display:grid;grid-template-columns:5.2em minmax(0,1fr) 5.6em;align-items:center;gap:10px;font-size:14px;min-height:24px}
+.cmp .row{grid-template-columns:6.8em minmax(0,1fr) 5.6em}
 .row .lab{color:var(--mute)}
 .row .val{text-align:end;font-variant-numeric:tabular-nums;font-weight:500}
 .track{height:12px;border-radius:6px;background:light-dark(#DDD8CD55,#2C303566);overflow:hidden}
 .fill{height:100%;border-radius:6px}
-.t-tend{background:var(--tend)}.t-ansible{background:var(--ansible)}.t-pyinfra{background:var(--pyinfra)}
-.c-tend{color:var(--tend)}.c-ansible{color:var(--ansible)}.c-pyinfra{color:var(--pyinfra)}
+.t-tend{background:var(--tend)}.t-tend2{background:var(--tend2)}.t-ansible{background:var(--ansible)}.t-pyinfra{background:var(--pyinfra)}
+.c-tend{color:var(--tend)}.c-tend2{color:var(--tend2-ink)}.c-ansible{color:var(--ansible)}.c-pyinfra{color:var(--pyinfra)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}
 .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;background:currentColor}
+.legend .c-tend2::before{background:var(--tend2)}
 
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}

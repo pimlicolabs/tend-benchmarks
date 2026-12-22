@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tend benchmarks</title>
-<meta name="claude:search" content="Benchmark results comparing tend, Ansible and pyinfra on everyday Ubuntu server tasks: lines of configuration, how declarative each is, apply times on fresh droplets, idempotency, drift detection and removal. Pick a tend version to see its results and code. Browse each use case with timings per step and the three implementations side by side. A scorecard and report in the style of a technical comparison.">
+<meta name="claude:search" content="Benchmark results comparing tend, Ansible and pyinfra on everyday Ubuntu server tasks: lines of configuration, how declarative each is, apply times on fresh droplets, idempotency, drift detection and removal. Pick a tend version to see its results and code, or two to see what changed between them. Browse each use case with timings per step and the three implementations side by side. A scorecard and report in the style of a technical comparison.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -19,12 +19,14 @@
     <nav aria-label="Main">
       <a href="#overview">Overview</a>
       <a href="#cases">Cases</a>
+      <a href="#compare">Compare</a>
       <a href="#runs">Runs</a>
       <a href="#method">Method</a>
     </nav>
-    <label class="runpick">tend version
-      <select id="run"></select>
-    </label>
+    <div class="runpick">
+      <label>tend version <select id="run"></select></label>
+      <label>compare with <select id="cmp"></select></label>
+    </div>
   </div>
 </header>
 <main id="app"><div class="wrap"><p class="lead">Loading results…</p></div></main>

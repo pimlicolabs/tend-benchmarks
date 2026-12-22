@@ -22,7 +22,9 @@ To benchmark another tend version: `./bench run --tend-ref v0.3.0 --label tend-v
 (any git ref of the repository named in `bench.json`), then `./bench site`; the
 Runs page compares runs, and the select in the header shows one tend version
 everywhere: its measurements, and the code, notes and scores as they were in
-the commit it ran from. Only tend's builds change between such runs: the
+the commit it ran from. "Compare with" adds a second tend version next to
+the others on every page, and the Compare page lists what changed between
+the two. Only tend's builds change between such runs: the
 implementations, droplet sizes and the other tools' versions are pinned in
 this repository.
 
