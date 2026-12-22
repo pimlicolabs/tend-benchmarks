@@ -27,7 +27,7 @@ implementations, droplet sizes and the other tools' versions are pinned in
 this repository.
 
 If only tend and its implementations changed, add `--reuse <run>`: it runs
-tend alone, in about a quarter of the time, and takes Ansible's and
+tend alone, in about 15 minutes instead of 80, and takes Ansible's and
 pyinfra's scenarios from that run. It refuses when their implementations,
 the specs, the scripts, the steps, the versions or the Ubuntu image differ.
 The site says when they were measured. The tools were then not timed on the
