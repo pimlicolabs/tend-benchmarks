@@ -28,7 +28,7 @@ Benchmarks of tend against Ansible and pyinfra. Read before changing anything:
 ## Benchmark a new tend version
 
 ```sh
-git -C ~/tend fetch --tags
+git -C ~/tend-workspace/tendctl fetch --tags
 ./bench run --tend-ref <ref> --label tend-<version>   # ~80 min: run it in the background
 ./bench site
 ```

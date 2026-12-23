@@ -8,7 +8,7 @@
   "fleet_hosts": 3,
   "step_timeout": 1800,
   "tools": {
-    "tend": {"repo": "~/tend", "ref": "main"},
+    "tend": {"repo": "~/tend-workspace/tendctl", "ref": "main"},
     "ansible": {"package": "ansible", "version": "15.1.0", "python": "3.13"},
     "pyinfra": {"package": "pyinfra", "version": "3.11.3", "python": "3.13"}
   }
