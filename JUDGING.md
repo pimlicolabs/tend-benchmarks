@@ -56,3 +56,12 @@ only input. It was told the scores would be published next to the measured
 numbers and to apply the same rubric to every tool. To re-run, give a fresh
 agent the same inputs and ask for `judgements.json` in the shape
 `{case: {tool: {score, rationale}}}`.
+
+When only some implementations change, only their scores are replaced, so a
+new judge does not move the score of code that is the same. For tend main
+`195d6397c367`, an Opus 5.6 agent (`claude-opus-5-6`) scored all 36 without
+seeing the published scores, and the eight tend implementations that had
+changed took its scores. It gave the unchanged Ansible, pyinfra and tend code
+the published score everywhere but in four cases, where it gave pyinfra 3
+instead of 4 (`baseline`, `binary-service`, `docker-compose`, `swap-sysctl`).
+Those stay at 4.

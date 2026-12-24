@@ -61,7 +61,7 @@ case, tool and repetition, on a freshly rebuilt droplet, the harness runs:
 
 Plus a **fleet** case: `users-ssh` v1 on three fresh hosts at once, then a
 no-op. (Accounts and keys are what most people push to every host. It was
-`baseline` at first, but tend's `baseline` v1 fails its check, so the fleet
+`baseline` at first, but tend's `baseline` v1 failed its check then, so the fleet
 times would all have been left out.) Every tool gets the three hosts in one
 command and works on them side by side: Ansible and pyinfra as a list on the
 command line, tend in a fleet file that the harness writes, with the same
