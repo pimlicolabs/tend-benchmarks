@@ -1,8 +1,8 @@
 {
   "baseline": {
     "tend": {
-      "score": 4,
-      "rationale": "Packages, the templated motd, the journald directory and drop-in, and both services are resources ordered by references and depends_on, and iotop is uninstalled by dropping it from the for_each set. v1 sets the zone with the timezone resource alone; v2 replaces it with an exec, `timedatectl set-timezone` with an `unless` that compares `timedatectl show`, marked irreversible, plus a file resource for /etc/timezone. The building block exists and v1 uses it, but it records the alias UTC as Etc/UTC and v2 requires the name to be exactly UTC, so the spec's end state rules it out there. The journald restart is a trigger wired by hand on the service."
+      "score": 3,
+      "rationale": "Packages, the message of the day, the journald drop-in, /etc/timezone and fail2ban are plain resources, and iotop goes away by leaving the package list. But two of the five parts of v2 are shell commands with hand-written guards. The journald restart is an exec whose guard compares the unit's start time with the drop-in's mtime, because a trigger on a systemd_service does not fire in the run that starts managing it. In v2 the timezone resource of v1 is swapped for an exec of timedatectl with a guard that re-implements the check the timezone type makes: that type treats UTC as an alias of Etc/UTC, which the spec refuses. Both are gaps between the tool and the spec rather than choices of the author. v1 alone, with one guarded command, would be a 4; v2 changes one value by replacing a resource with a command."
     },
     "ansible": {
       "score": 4,
