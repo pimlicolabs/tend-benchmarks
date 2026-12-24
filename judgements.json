@@ -71,8 +71,8 @@
   },
   "git-deploy": {
     "tend": {
-      "score": 3,
-      "rationale": "Package, user, directory and the unit with its service are resources, and v1 follows the branch with git_repo. The clone is an exec with a `creates` guard because git_repo cannot clone into an existing directory, and in v2 the pinned commit is an exec (`git fetch` and `git checkout --detach`) with an `unless` guard because git_repo only follows branches. The build is an exec too, which the spec requires of every tool, and two `triggers` chain checkout, build and restart. In v2 the checkout and the build, the core of the case, are all shell."
+      "score": 4,
+      "rationale": "The package, user, checkout and the unit with its service are resources, and going from a followed branch to a pinned commit is one attribute of git_repo. The build is an exec, which the spec requires in every tool; it has a creates guard, an undo and a trigger from the checkout, and the service has a trigger from the build. So there is one guarded command and two hand-wired triggers, with the rest of the order given by references. The guard is only the presence of the output, so together with the trigger it states when to run rather than what REVISION should hold."
     },
     "ansible": {
       "score": 4,

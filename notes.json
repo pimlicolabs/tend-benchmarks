@@ -573,34 +573,27 @@
   "git-deploy": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "git_repo cannot clone into an existing directory. Its Read fails with \"exists but is not a git checkout\" on the empty /srv/app, and with the path absent the clone needs a parent its user can write. The spec needs an app-owned /srv/app inside root-owned /srv before the clone.",
-          "workaround": "exec \"spoon_clone\" (as app: git clone --branch main URL /srv/app, creates = /srv/app/.git, irreversible) after a directory resource for /srv/app. git_repo then adopts the clone and follows main on every apply. Its lifecycle on_remove = \"forget\" is set because the checkout belongs to the clone exec and directory.app."
-        },
-        {
-          "missing": "git_repo only follows a branch. It has no attribute to pin a commit (or tag) as a detached checkout.",
-          "workaround": "In v2, exec \"spoon_checkout\" (as app: git fetch origin && git checkout --detach <sha>, unless HEAD = <sha>, irreversible) replaces git_repo, and the build triggers on it. Because v1 set on_remove = \"forget\" on git_repo, dropping it leaves the checkout in place. Without that, removing it would RemoveAll /srv/app before the exec runs, and v2 could not converge in one apply."
-        }
+      "gaps": [],
+      "limitations": [
+        "If the build fails after an apply moved the checkout, the next apply does not run it again: the commit no longer changes and REVISION exists. The spec allows this, and the Ansible and pyinfra versions do the same."
       ],
-      "limitations": [],
       "spec_changes": [],
-      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. v2 is v1 with port 8001, a spoon_revision local, git_repo swapped for the checkout exec, and the build's trigger changed (20 diff lines). v1 has 7 resources and 2 execs: the clone and the build. The build is an exec by spec definition, using the same creates + undo + triggers pattern as dev_dashboard_deps in dev-playbooks. Every manual step passed first time and so did the one full --reset scenario (check_fresh 1.3s, apply_v1 3.5s, noop 1.7s, drift_fix 2.7s, apply_v2 2.2s, noop_v2 0.9s). Observations verify cannot see: (1) when a systemd_service has its own Update and a fired trigger in one apply, tend acts twice. v2 restarted spoon twice (restart for the changed unit, then the trigger restart); drift_fix did start then restart. The spec says one restart covers both, but verify only checks the timestamps. (2) tend plan shows a changed unit_file only as unit_sha256 old -> new, with no text diff like file resources get. (3) The on_remove = \"forget\" on git_repo in v1 is justified by v1 alone (the checkout is exec.spoon_clone's, inside directory.app), but it is also what makes a one-apply switch from branch to pin possible. Reviewers may want to weigh that. (4) bench static's rm=1 for tend is the v2 checkout exec, counted by the 'exec added in v2' heuristic. The droplet git-deploy-tend was destroyed.\n\nUnchanged for tend main 4cfb9b7, which adds nothing this case could use. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (7), apply_v1 3.5 s (7), noop_v1 1.7 s (0), check_clean 2.2 s (0), drift_check 2.6 s (2), drift_fix 2.9 s (2), apply_v2 2.3 s (4), noop_v2 0.9 s (0). Static: 60 lines, 7 resources, 2 exec, 20 lines changed for v2.",
+      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. git_repo does the whole checkout. It makes /srv/app itself, app:app 0755, although app cannot create entries in root's /srv, so there is no directory resource (the docs keep one for other permissions; an empty one that belongs to the user would be cloned into). v1 tracks `branch`; v2 sets `commit` on the same resource, so moving from the branch to the pin is an update in place: it detaches HEAD, removes README.md and styles.css, and triggers the build. A pinned commit needs no contact with GitHub in a plan, which is why noop_v2 is faster than noop_v1. The one exec is the build, which the spec requires as a command: `creates` on REVISION covers a deleted output, `triggered_by` a moved checkout.\n\nPitfalls: (1) with no directory resource, a changed mode or owner of /srv/app itself is not drift tend sees; the Ansible and pyinfra versions would repair it. The spec's drift does not include it. (2) A build that fails after the checkout moved is not tried again by the next apply, because REVISION exists; the spec allows this guard, and the other two tools' versions behave the same. (3) When the unit has its own change and a trigger fires in the same apply, tend acts on the service twice: the journal shows two restarts 0.1 s apart in apply_v2, and a start then a restart in drift_fix. The spec says one restart covers both; verify checks only the timestamps, and the config cannot avoid it. (4) A plan shows a changed unit_file only as unit_sha256 old -> new.\n\nAlso tested beyond the scenario: v2 applied directly to a host without v1's checkout, v2 back to v1, and a reboot.\n\nDev-droplet scenario against tend main 195d639, in the review on a fresh droplet, seconds (changes): check_fresh 1.5 s (5), apply_v1 2.9 s (5), noop_v1 1.6 s (0), check_clean 1.8 s (0), drift_check 1.7 s (2), drift_fix 2.7 s (2), apply_v2 1.9 s (3), noop_v2 1.0 s (0). Static: 45 lines, 5 resources, 1 exec, 6 lines changed for v2.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
         "idempotent_v2": true
       },
       "review": [
-        "Gap: git_repo cannot clone into an existing directory. Its Read fails with 'exists but is not a git checkout', and app cannot create /srv/app inside root-owned /srv. The exec \"spoon_clone\" (creates .git, irreversible) is the right workaround. I confirmed this in pkg/resources/git.go and in the Create wrapper, which re-reads before creating.",
-        "Gap: git_repo only follows a branch and cannot pin a commit. v2 swaps it for exec \"spoon_checkout\" (unless HEAD = pin). v1's lifecycle { on_remove = \"forget\" } on git_repo is what lets v2 drop git_repo without RemoveAll on /srv/app, because tend records git_repo as owned. v1 justifies it on its own, since the clone exec and directory.app own the checkout. tend uses the lifecycle recorded in state, so this works.",
-        "Engine behaviour, not the config: when a systemd_service has its own Update and a trigger fires in the same apply, tend acts twice. I confirmed it in the journal. v2 restarted spoon twice (stop/start at 14:20:10.85 and again at 14:20:10.93): Update restarts for the changed unit, then Trigger restarts again. drift_fix does start then restart. The spec says 'One restart covers both'; verify cannot see this. The config cannot avoid it.",
-        "tend plan shows a changed unit_file only as an old -> new unit_sha256, with no text diff (the implementer noted this).",
-        "Style matches the author's dev-playbooks: `cd ${path} && build`, creates + undo + triggers, as in dev_dashboard_deps. The exec runs in app's home (/srv/app), so the cd is redundant but idiomatic. No padding and no golfing. The checkout is 0644/0755: the agent's umask is 022, inherited by setuid."
+        "No change to the code. git_repo does the whole checkout as the spec asks: /srv/app is app:app 0755, the only remote is origin, v1 is on main with its upstream, v2 is detached at the pin, and README.md and styles.css are gone. The comments are true for a reader who never saw the older version.",
+        "A build that fails after the checkout moved is not tried again. Reproduced by making REVISION immutable during apply_v2: the apply failed at the build, the next one updated only the service, and the plan then said \"No changes\" while REVISION still held main's commit. Left as it is: the spec names this case and allows the `creates` guard, and the Ansible and pyinfra versions have the same weakness. `unless` comparing REVISION with HEAD would cover it.",
+        "When the unit has its own change and the build triggers it in the same apply, spoon restarts twice (0.09 s apart in apply_v2). The spec wants one restart; verify checks only the timestamps, and the config cannot avoid it. Reported as a tend bug.",
+        "Also tested: going back from the pinned v2 to v1 (HEAD is on main again, verify passes), and a reboot (spoon is active afterwards)."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -608,6 +601,7 @@
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
