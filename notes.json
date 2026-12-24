@@ -461,12 +461,14 @@
       "gaps": [
         {
           "missing": "ufw's default policies as named: the firewall resource takes any refusal of incoming traffic, REJECT as well as DROP, and leaves the outgoing policy alone.",
-          "workaround": "file_line with for_each on /etc/default/ufw keeps DEFAULT_INPUT_POLICY=\"DROP\" and DEFAULT_OUTPUT_POLICY=\"ACCEPT\", and is a trigger of the firewall, which reloads the saved rules when a line changes. No exec."
+          "workaround": "file_line with for_each on /etc/default/ufw keeps DEFAULT_INPUT_POLICY=\"DROP\" and DEFAULT_OUTPUT_POLICY=\"ACCEPT\", and is in the firewall's triggered_by, which reloads the saved rules when a line changes. No exec."
         }
       ],
-      "limitations": [],
+      "limitations": [
+        "Outside the scenario: on a host where ufw is already on with other default policies, the first apply corrects /etc/default/ufw but does not reload ufw, because tend fires no trigger in the run that adopts the firewall. The live policy then stays wrong until the next reload or reboot, and plans report no changes. The benchmark's hosts start with ufw inactive, so no check is affected."
+      ],
       "spec_changes": [],
-      "notes": "firewall and firewall_port, new in tend main, replace the three execs (ufw default, ufw allow, ufw enable). Rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. v2 drops 80 from the set, and tend deletes the rule. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.5 s (7), apply_v1 2.7 s (7), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.7 s (1), apply_v2 2.0 s (2), noop_v2 1.1 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
+      "notes": "firewall and firewall_port manage ufw without an exec: rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. file_line states the two default policies, and a change to them on a managed host reloads the firewall through triggered_by. v2 drops 80 from the set, and tend deletes the rule, saved and live, while the firewall stays on. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.7 s (7), apply_v1 3.1 s (7), noop_v1 1.2 s (0), check_clean 1.1 s (0), drift_check 1.1 s (1), drift_fix 1.8 s (1), apply_v2 2.2 s (2), noop_v2 1.1 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -478,18 +480,21 @@
         "check_fresh": true
       },
       "review": [
-        "The first version for tend main left the incoming policy to the firewall resource, which accepts REJECT where the spec says DROP; Ansible and pyinfra both state DROP. Changed: file_line states both policies."
+        "No defect found in the config and nothing changed. The port rules, ssh's among them, are in before ufw is turned on, v2 deletes only the 80/tcp rule on the running firewall, and the comments are true.",
+        "Checked on the droplet beyond the scenario, with v2. `ufw default reject outgoing` made by hand on a managed host is repaired in the file and live, through triggered_by. After a reboot there are no changes and verify passes.",
+        "One case outside the spec fails: a host that tend does not manage yet, with ufw already on and its outgoing policy set to reject. The first apply corrects /etc/default/ufw but does not reload, so the live policy stays wrong and later plans report no changes. Not worked around, because the spec starts from an inactive ufw and the cause is tend's rule on triggers in the run that adopts a resource. Recorded as a limitation and a tend bug."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {

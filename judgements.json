@@ -58,7 +58,7 @@
   "firewall": {
     "tend": {
       "score": 4,
-      "rationale": "The package, one firewall_port per port (for_each, plus the sourced 8443 rule in v2) and the firewall resource are resources; there is no exec, the ssh rule comes before the firewall is turned on through depends_on, and port 80 is closed by dropping it from the set. The two default policies are not attributes of the firewall resource (it accepts any refusal of incoming traffic and leaves outgoing alone), so they are file_line resources on /etc/default/ufw, with a trigger wired by hand so that the firewall reloads when a line changes. That part reaches the live policy through the trigger, not through a resource that compares it."
+      "rationale": "The ports, the package and the enabled firewall are resources, with ssh's rule before enabling expressed by depends_on. v2 closes port 80 by dropping it from the set and adds the private rule as one more resource. The seam is the default policies: the firewall type manages only the refusal of incoming traffic and not the exact policy or the outgoing one, so they are written as regexp-matched lines in /etc/default/ufw, which take effect only through a hand-wired triggered_by that reloads the firewall. There is no shell command, but that part edits the tool's file instead of stating a policy, which keeps it from a 5."
     },
     "ansible": {
       "score": 4,

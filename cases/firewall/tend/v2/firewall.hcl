@@ -32,6 +32,6 @@ file_line "ufw_policy" {
 
 # Turned on once the rules are in, ssh's among them.
 firewall "host" {
-  triggers   = [file_line.ufw_policy]
-  depends_on = [firewall_port.public, firewall_port.internal]
+  triggered_by = [file_line.ufw_policy]
+  depends_on   = [firewall_port.public, firewall_port.internal]
 }
