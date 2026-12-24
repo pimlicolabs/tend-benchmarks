@@ -114,7 +114,7 @@
   "nginx-site": {
     "tend": {
       "score": 4,
-      "rationale": "Package, document root, static files, vhost, symlink and service are resources, and robots.txt is deleted in v2 by leaving the for_each set. One exec bundles `rm -f` of the default site, `nginx -t` and `systemctl reload nginx`, with an `unless` guard and triggers on the vhost and the symlink. The delete and the reload stand in for primitives tend has (`purge_unmanaged`, `trigger_action = \"reload\"`) that the author did not use, because tend fires no trigger in the run that creates the service; testing the whole config has no primitive. It sits at the low end of 4."
+      "rationale": "The package, document root, static files, vhost, link, disabled default site and service are resources ordered by references and depends_on, and robots.txt is removed in v2 by leaving the set. The default site is declared absent, which v1 and v2 need alike since the package creates it. The reload is an exec of nginx -t and systemctl reload, with a trigger from three resources and a dense guard that compares mtimes with the time systemd last saw the unit change. The tool has a reload trigger on services, but it does not fire in the run that starts managing one and has no config test, so the command fills a gap. One guarded command with a hand-wired trigger is a 4."
     },
     "ansible": {
       "score": 4,

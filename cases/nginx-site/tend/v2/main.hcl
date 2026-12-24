@@ -26,23 +26,30 @@ symlink "vhost" {
   target = file.vhost.path
 }
 
+# The package's default site.
+symlink "default_site" {
+  path       = "/etc/nginx/sites-enabled/default"
+  absent     = true
+  depends_on = [apt_package.nginx]
+}
+
 systemd_service "nginx" {
   name       = "nginx"
   depends_on = [apt_package.nginx]
 }
 
-# Disables the package's default site, tests the config and reloads nginx,
-# and does that again whenever the site changes. systemctl reload does not
-# test the config: a broken change fails the run here instead.
+# nginx -t comes first, so a broken config fails the run with nginx's own
+# error and is never reloaded: nginx keeps serving the previous one.
 #
-# Not purge_unmanaged on sites-enabled with trigger_action = "reload": the
-# package starts nginx on its default site, and a systemd_service fires no
-# triggers in the run that creates it, so the first deploy would never
-# reload nginx.
+# Not trigger_action = "reload" on the service: tend fires no triggers in the
+# run that starts managing a service, and the package has already started nginx
+# on its default site by then. The guard compares the sites with the time
+# systemd last saw nginx start or reload, so a reload that is still due, as
+# after a failed nginx -t, is made by the next run.
 exec "nginx_reload" {
-  command      = "rm -f /etc/nginx/sites-enabled/default && nginx -t && systemctl reload nginx"
-  unless       = "! test -e /etc/nginx/sites-enabled/default"
-  triggers     = [file.vhost, symlink.vhost]
+  command      = "nginx -t && systemctl reload nginx"
+  unless       = "systemctl is-active -q nginx && ! find /etc/nginx/sites-* -newermt \"$(systemctl show nginx -P StateChangeTimestamp --timestamp=us+utc)\" | grep -q ."
+  triggered_by = [file.vhost, symlink.vhost, symlink.default_site]
   depends_on   = [systemd_service.nginx]
   irreversible = true
 }
