@@ -156,7 +156,7 @@
   "users-ssh": {
     "tend": {
       "score": 4,
-      "rationale": "The group, the users, their home and .ssh directories, the authorized_keys files and both validated config files (file with `validate`) are resources over one map of admins, ordered by references; bob's account, group and home go by deleting his entry from the map. The sshd reload is one exec, `systemctl reload ssh` with an `unless` comparing sshd's pid file with the drop-in and a trigger on the drop-in. A building block exists (systemd_service with `trigger_action = \"reload\"`); the config's comment says it would not reload on the first apply, which the spec requires, and the spec also wants the ssh units left unmanaged."
+      "rationale": "The group, accounts, homes, key files, sudo rule and sshd drop-in are resources over one map of admins, ordered by references, with validation given as an attribute of the file. Replacing bob with carol in the map deletes his account, group and home, so the removal is only a deleted declaration. The seam is the reload of sshd: an exec with a trigger from the drop-in and a guard that compares sshd's pid file with it. The tool has a reload trigger on services, but it does not fire in the run that starts managing one, so the first deploy would miss it. One guarded command makes it a 4."
     },
     "ansible": {
       "score": 4,

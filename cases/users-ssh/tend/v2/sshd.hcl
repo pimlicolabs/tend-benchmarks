@@ -24,6 +24,6 @@ file "sshd_hardening" {
 exec "ssh_reload" {
   command      = "systemctl reload ssh"
   unless       = "test /run/sshd.pid -nt ${file.sshd_hardening.path}"
-  triggers     = [file.sshd_hardening]
+  triggered_by = [file.sshd_hardening]
   irreversible = true
 }
