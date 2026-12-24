@@ -16,7 +16,7 @@
   "binary-service": {
     "tend": {
       "score": 4,
-      "rationale": "The user, the directory, the checksummed download and the unit (a templated systemd_service) are resources ordered by references and depends_on, and the old tarball goes away because its download declaration is replaced, not through a removal step. The binary is one exec: `tar` extracting the single member, with an `unless` that checks the file's owner and mode, an `undo`, and a trigger on the download; the service is restarted through a trigger on that exec. The exec stands in for something tend lacks: archive extracts a whole tarball into a directory, and the usual pairing with a symlink is ruled out by the spec, which wants a regular file in /usr/local/bin."
+      "rationale": "The user, directory, checksummed download and the unit with its service are resources, references give most of the order, and the old tarball disappears because its path leaves the config. The binary itself, the centre of the case, is one exec running tar, with a guard that re-implements owner, mode and version checks, an undo command, and a version passed through env to keep the exec's identity across upgrades. The tool has an archive type, but it extracts everything and nothing installs a single member as a regular file, so this is a missing primitive. The restart is a triggered_by from that exec. One guarded command and a hand-wired trigger make a 4, at the low end because the guard is intricate."
     },
     "ansible": {
       "score": 4,
