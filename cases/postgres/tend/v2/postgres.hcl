@@ -2,6 +2,8 @@
 # creates: a conf.d drop-in (restart), pg_hba.conf (reload), and a role and
 # databases for the application.
 
+provider "postgres" {}
+
 apt_package "postgresql" {
   name = "postgresql"
 }
@@ -28,7 +30,7 @@ file_line "pg_hba" {
 systemd_service "postgresql" {
   name           = "postgresql"
   trigger_action = "reload"
-  triggers       = [file_line.pg_hba]
+  triggered_by   = [file_line.pg_hba]
 }
 
 # The drop-in's settings take effect on a restart. Not a trigger on the
@@ -39,35 +41,22 @@ systemd_service "postgresql" {
 exec "postgresql_restart" {
   command      = "systemctl restart postgresql"
   unless       = "test /run/postgresql/16-main.pid -nt ${file.postgresql_conf.path}"
-  triggers     = [file.postgresql_conf]
+  triggered_by = [file.postgresql_conf]
   depends_on   = [systemd_service.postgresql]
   irreversible = true
 }
 
-# psql as the postgres superuser. The password comes from the environment
-# and stays off command lines; the guard logs in with it, so a changed
-# password is set again. The role and the databases hold data: removed from
-# the config, they are left in place.
-exec "app_role" {
-  command      = <<-EOT
-    psql -v ON_ERROR_STOP=1 <<'SQL'
-    \getenv password APP_PASSWORD
-    SELECT 'CREATE ROLE app' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app') \gexec
-    ALTER ROLE app LOGIN PASSWORD :'password';
-    SQL
-  EOT
-  unless       = "PGPASSWORD=\"$APP_PASSWORD\" psql -h 127.0.0.1 -U app -d postgres -c 'SELECT 1'"
-  user         = "postgres"
-  env          = { APP_PASSWORD = env("BENCH_DB_PASSWORD") }
-  irreversible = true
-  depends_on   = [exec.postgresql_restart]
+postgres_role "app" {
+  name       = "app"
+  password   = env("BENCH_DB_PASSWORD")
+  depends_on = [exec.postgresql_restart]
 }
 
+# The databases hold data: removed from the config, they are left in place.
 exec "database" {
   for_each     = toset(["appdb", "analytics"])
-  command      = "createdb --owner app ${each.key}"
+  command      = "createdb --owner ${postgres_role.app.name} ${each.key}"
   unless       = "psql -tAc \"SELECT 1 FROM pg_database WHERE datname = '${each.key}'\" | grep -q 1"
   user         = "postgres"
   irreversible = true
-  depends_on   = [exec.app_role]
 }

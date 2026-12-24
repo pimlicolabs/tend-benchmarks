@@ -128,7 +128,7 @@
   "postgres": {
     "tend": {
       "score": 3,
-      "rationale": "The package, the drop-in, the pg_hba rule (a file_line whose regexp replaces the old rule in v2, so there is no removal step) and the service with a reload trigger are resources ordered by depends_on. The rest is three execs with hand-written guards: `systemctl restart postgresql` unless the pid file is newer than the drop-in, a psql script that creates the role and sets its password unless a login with that password succeeds, and `createdb` unless a pg_database query finds the database (a for_each over two databases in v2). The role and the databases stand in for something tend lacks, as it has no PostgreSQL resources; the restart stands in for a trigger the service cannot take, since a service has one trigger action and it is used for the reload. That is about a third of the spec, and most of what the case is about."
+      "rationale": "The package, drop-in, authentication rule, service and role are resources; the rule is replaced in v2 by editing its line, and its reload is a trigger. Two of the six parts are shell commands with hand-written guards. The databases are created by createdb behind a psql query piped to grep, because the postgres provider has a role type but no database type, and neither the owner nor anything else about an existing database is compared. The restart is an exec whose guard compares the pid file with the drop-in, because the service has one trigger action and it does not fire in the run that starts managing it. Both guards re-implement checks a resource would make, and with the restart being what the case is about, about a third is procedural."
     },
     "ansible": {
       "score": 4,

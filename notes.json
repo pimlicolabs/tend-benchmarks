@@ -1036,25 +1036,17 @@
       "attempts": 1,
       "gaps": [
         {
-          "missing": "A PostgreSQL role resource with a secret password",
-          "workaround": "exec \"app_role\" running psql as the postgres user over the peer socket: CREATE ROLE ... \\gexec, then ALTER ROLE app LOGIN PASSWORD :'password'. The password goes in through exec env and psql's \\getenv, so it is never on a command line or in tend's output. The unless guard is a login over TCP to 127.0.0.1 with PGPASSWORD, so a changed password gets set again and a no-op run stays a no-op. irreversible = true."
-        },
-        {
           "missing": "A PostgreSQL database resource",
-          "workaround": "exec \"database\" with for_each = toset([...]): createdb --owner app <db>, guarded by a pg_database query. irreversible = true so a database removed from the config is never dropped. The guard checks only that the database exists, not its owner."
+          "workaround": "exec \"database\" running createdb --owner ${postgres_role.app.name} <db> as the postgres user, guarded by a pg_database query; v2 gives it for_each = toset([\"appdb\", \"analytics\"]). irreversible = true, so a database removed from the config is never dropped. The guard checks only that the database exists, not its owner."
         },
         {
           "missing": "Restart on one file and reload on another, including on the first run. systemd_service has a single trigger_action. Also, a systemd_service is never triggered in the run that creates or adopts it, even when a package started the unit earlier in that same run with config the run then changes.",
-          "workaround": "systemd_service \"postgresql\" uses trigger_action = \"reload\" with triggers = [file_line.pg_hba]. The restart is exec \"postgresql_restart\" (systemctl restart postgresql), triggered by the drop-in, ordered after the service, and guarded by `test /run/postgresql/16-main.pid -nt <drop-in>`, meaning restart unless the server started after the drop-in last changed. Without it, v1 leaves the server running on max_connections = 100 and listening on localhost only."
-        },
-        {
-          "missing": "Secret handling for exec. exec has no sensitive flag, and the recorded spec, including exec env, is kept in tend's state.",
-          "workaround": "Nothing leaks into output: plans show an exec only by its guard, and the guard refers to $APP_PASSWORD, not its value. But the password is stored in plain text in /var/lib/tend/state.json on the target (root-only, mode 0600). The spec puts this out of scope; recorded as a gap."
+          "workaround": "systemd_service \"postgresql\" uses trigger_action = \"reload\" with triggered_by = [file_line.pg_hba]. The restart is exec \"postgresql_restart\" (systemctl restart postgresql), triggered by the drop-in, ordered after the service, and guarded by `test /run/postgresql/16-main.pid -nt <drop-in>`, meaning restart unless the server started after the drop-in last changed. Without it, v1 would leave the server running with the package's settings, without the drop-in's."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "file_line, new in tend main, manages the application's one line in pg_hba.conf; before, the config held the whole file, the distribution's seven rules included. It matches on host, database and user, so v2's new network replaces the line. The role, the databases and the restart are still execs: tend has no PostgreSQL resources, and a systemd_service has one trigger action and fires none in its first run. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (7), apply_v1 33.2 s (7), noop_v1 1.1 s (0), check_clean 1.1 s (0), drift_check 1.1 s (5), drift_fix 4.0 s (5), apply_v2 4.3 s (6), noop_v2 1.1 s (0). Static: 52 lines, 7 resources, 3 exec, 9 lines changed for v2.",
+      "notes": "postgres_role, from tend's own postgres provider (declared with provider \"postgres\" {}), manages the role and its password. It talks to the server as the postgres user over the local socket, sends only a SCRAM-SHA-256 verifier, and compares the stored verifier with the password, so no-ops stay at 0 changes and a changed password is found and set. The password comes from env(\"BENCH_DB_PASSWORD\"), which fails when the variable is unset (tend's documentation; `tend validate` alone does not report it). It is in no scenario log, and after the scenario it was in neither tend's state (which holds an HMAC digest), nor /var/log, nor the journal. The role depends on the restart exec, so the server is up when it is created. The databases refer to postgres_role.app.name, which orders them after the role. file_line manages the application's one line in pg_hba.conf and matches on host, database and user, so v2's new network replaces the line and needs no removal step.\n\nTwo execs remain. The databases, because tend has no type for them; and the restart, because a systemd_service has one trigger action (here reload, for pg_hba.conf) and fires none in the run that starts managing it.\n\nPitfalls:\n- Role attributes that the config leaves out, such as createdb, are not managed: CREATEDB granted by hand is not found. The spec's drift does not touch them.\n- While the server is stopped, the plan shows the role and the database as deleted outside tend and to be created. That is why drift_check counts 5 changes for two hand edits. The apply starts the server first and finds them there; the server was started once, not started and then restarted.\n- In v2 both files change, so the service is reloaded and then restarted. The reload logs that max_connections needs a restart, which follows at once.\n- Ubuntu's postgresql unit is only an umbrella: restarting it succeeds even when the cluster postgresql@16-main does not come up, so an apply can finish without an error while the server is down. The restart exec's guard then finds no pid file, and the next apply restarts the server (tested).\n- When a run is interrupted between writing pg_hba.conf and the reload, tend's documentation says the reload is not made up for in the next run. The restart is, because of its guard.\n- With the role taken out of the config, the plan fails and names the databases it owns, instead of dropping it.\n- Going from one database to for_each, tend moves exec.database to exec.database[\"appdb\"] by itself; that is one of the 6 changes of apply_v2.\n\nDev-droplet scenario against tend main 195d639, in the review, seconds (changes): check_fresh 1.5 s (7), apply_v1 27.9 s (7), noop_v1 1.3 s (0), check_clean 1.2 s (0), drift_check 1.1 s (5), drift_fix 4.3 s (5), apply_v2 4.6 s (6), noop_v2 1.2 s (0). Static: 43 lines, 7 resources, 2 exec, 9 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -1066,7 +1058,7 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review of the native-role version, made by a fresh agent against the spec and the other two tools: nothing in the config was changed. The full scenario on a fresh droplet passed every property. Extra checks on the same droplet also passed: no changes after a reboot, a changed BENCH_DB_PASSWORD applied as one update and the new password then logged in, no password in the scenario logs, tend's state or /var/log, and a restart that failed after the files were written was made good by the next apply."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -1074,6 +1066,7 @@
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
