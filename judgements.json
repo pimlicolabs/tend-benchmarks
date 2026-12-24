@@ -43,8 +43,8 @@
   },
   "docker-compose": {
     "tend": {
-      "score": 4,
-      "rationale": "The apt repository with its pinned key, the packages, both services, the deploy user and home, the project directory and the templated compose file are resources ordered by depends_on and references. The project itself is two execs: `docker pull` guarded by `docker image inspect` with `undo = docker image rm`, and `docker compose up -d` guarded by `compose ps --status running`, with an `undo` and a trigger on the compose file. They stand in for something tend lacks: it has no Docker image or compose resource. v2 changes only the two locals; the old image is deleted through the exec's undo, not by a removal step."
+      "score": 5,
+      "rationale": "The whole spec is resources: the repository with its pinned key, the packages, the services, the deploy user and home, the image, the project directory, the compose file and the compose project, without a shell command, trigger or condition on the run. depends_on and references give the order, including the user after the package that creates the docker group. The compose resource compares the project itself, so it covers both a changed file and a project that is down. v2 edits two values; the old image is deleted because the image resource no longer names it. The explicit image resource exists partly for that removal, but it is still a declaration of state."
     },
     "ansible": {
       "score": 4,
