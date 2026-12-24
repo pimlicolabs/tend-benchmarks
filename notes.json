@@ -257,7 +257,7 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Both jobs are cron_job resources in root's crontab, new in tend main; they were files in /etc/cron.d. The schedule and the command are attributes, so the config no longer carries cron.d's line format. v2 deletes cleanup_tmp.hcl and tend deletes the entry. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (5), apply_v1 1.2 s (5), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (1), drift_fix 1.1 s (1), apply_v2 1.1 s (3), noop_v2 0.9 s (0). Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
+      "notes": "Both jobs are cron_job resources in root's crontab: the schedule and the command are attributes, and tend finds each entry by the comment line it writes above it. v2 deletes cleanup_tmp.hcl and tend deletes the entry; the new backup time is an update in place. The log directory has on_remove = \"forget\", because removing a directory from the config otherwise deletes it with the logs in it. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.4 s (5), apply_v1 1.3 s (5), noop_v1 1.1 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.2 s (1), apply_v2 1.1 s (3: 2 updates, 1 delete), noop_v2 1.6 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -269,18 +269,19 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -740,7 +741,7 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "file_block and file_line, new in tend main, replace the three execs (an awk program and two sed scripts) and their undo commands. Each is an update in place in v2. The marker is given so that the block's markers are the spec's; tend's default marker names tend. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (3), apply_v1 1.0 s (3), noop_v1 0.8 s (0), check_clean 0.8 s (0), drift_check 0.8 s (2), drift_fix 1.0 s (2), apply_v2 1.0 s (2), noop_v2 1.6 s (0). Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One file_block for /etc/hosts and two file_line resources, for APP_ENV and UMASK; each v2 change is an update in place. The marker is given so that the block's markers are the spec's; tend's default marker names tend. hosts_entry is not used: it writes single lines without markers, and also edits cloud-init's hosts template, while the spec wants a marked block and the rest of the file as the template renders it. On DigitalOcean cloud-init rewrites /etc/hosts at every boot, which drops the block until the next apply; the spec leaves this out of scope, and it is the same for all three tools. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.4 s (3), apply_v1 1.1 s (3), noop_v1 1.0 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.1 s (2), apply_v2 1.1 s (2), noop_v2 1.1 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -752,18 +753,19 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check. The notes now say what a reboot does to the /etc/hosts block, which the spec leaves out of scope and which is the same for all three tools."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "pyinfra": {
@@ -807,27 +809,31 @@
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Files: cases/many-files/tend/v1/sites.hcl with templates/site.conf.tmpl, and the same pair under cases/many-files/tend/v2/. The config is one directory resource for /etc/bench/sites and one file resource using for_each over local.sites (name => port) with templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend's state already deletes sites 081-100. v2 edits the template and deletes two lines of the number list, with no explicit removal step. The config is valid and tend fmt leaves it unchanged. Static: 31 lines (26 HCL, 5 template), 2 resources, 0 exec. Final --reset scenario: check_fresh 1.29s, 101 changes; apply_v1 1.55s, 101 changes; noop_v1 0.88s, 0 changes; clean check 0 changes; drift_check 10 changes (5 creates, 5 updates with diffs, including the whitespace-only edit); drift_fix 1.13s, 10 changes; apply_v2 1.67s, 100 changes (80 updates, 20 deletes); noop_v2 0.93s, 0 changes. Attempts: the first apply and the first scenario both passed; before the scenario, 6 manual applies and checks all passed. No exec was needed. The droplet tb-dev-many-files-tend has been destroyed.\n\nUnchanged for tend main 4cfb9b7, which adds nothing this case could use. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (101), apply_v1 1.7 s (101), noop_v1 0.9 s (0), check_clean 1.0 s (0), drift_check 1.0 s (10), drift_fix 1.2 s (10), apply_v2 1.8 s (100), noop_v2 0.9 s (0). Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One directory resource for /etc/bench/sites and one file resource with for_each over local.sites (name => port) and templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend deletes sites 081-100 when they leave the list. v2 edits the template and deletes two lines of the number list, with no explicit removal step. Unchanged for tend main 195d639: there is still no range(), and modules, typed variables and fileset would not shorten a list of numbers. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 2.4 s (101), apply_v1 2.2 s (101), noop_v1 1.6 s (0), check_clean 2.0 s (0), drift_check 1.4 s (10), drift_fix 1.3 s (10), apply_v2 1.7 s (100: 80 updates, 20 deletes), noop_v2 1.0 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       },
-      "review": [],
+      "review": [
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check."
+      ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "pyinfra": {
@@ -1176,12 +1182,12 @@
       "gaps": [
         {
           "missing": "The sysctl.d file's name. tend's sysctl resource sets the live value and writes a drop-in, but always its own, /etc/sysctl.d/tend-<key>.conf, one per parameter; the spec wants all parameters in /etc/sysctl.d/90-bench.conf and no other file.",
-          "workaround": "As before the resource existed: a file resource built from a locals map, and exec \"sysctl\" with for_each over the same map, running `sysctl -w` when `sysctl -n` differs. Where the file's name is free, one sysctl resource with for_each replaces both."
+          "workaround": "A file resource built from a locals map, and exec \"sysctl\" with for_each over the same map, running `sysctl -w` when `sysctl -n` differs. Where the file's name is free, one sysctl resource with for_each replaces both."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "swap_file, new in tend main, replaces the three swap execs (fallocate and mkswap, swapon, the fstab line). The parameters keep one exec because of the file name the spec fixes (see the gap). Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (6), apply_v1 1.4 s (6), noop_v1 0.8 s (0), check_clean 0.8 s (0), drift_check 0.8 s (2), drift_fix 1.2 s (2), apply_v2 1.1 s (5), noop_v2 0.8 s (0). Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
+      "notes": "swap_file makes the swap file, turns it on and writes the fstab line. The kernel parameters are a file resource plus one exec with for_each, because of the file name the spec fixes (see the gap); the exec's unless compares the running kernel, so a value changed by hand is found and set back although no file changed. A new value changes the exec's unless, so v2's two retuned parameters are planned as replacements; the exec is irreversible, so dropping fs.file-max runs nothing on the host and leaves its live value, as the spec allows. swap_file turns the swap back on after the drift with an update in place. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.5 s (6), apply_v1 2.2 s (6), noop_v1 1.7 s (0), check_clean 1.3 s (0), drift_check 1.4 s (2), drift_fix 1.4 s (2), apply_v2 1.7 s (5: 2 updates, 2 replacements, 1 delete), noop_v2 1.5 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -1193,18 +1199,19 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The remaining exec is needed: tend's sysctl resource can only write /etc/sysctl.d/tend-<key>.conf, and the spec allows no sysctl file but 90-bench.conf. The full scenario on a fresh droplet passed every check."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
