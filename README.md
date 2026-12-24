@@ -62,9 +62,12 @@ case, tool and repetition, on a freshly rebuilt droplet, the harness runs:
 Plus a **fleet** case: `users-ssh` v1 on three fresh hosts at once, then a
 no-op. (Accounts and keys are what most people push to every host. It was
 `baseline` at first, but tend's `baseline` v1 fails its check, so the fleet
-times would all have been left out.) Ansible and pyinfra take a list of hosts; tend manages one host per
-run, so its fleet run is one process per host, in parallel, as a shell loop
-would do.
+times would all have been left out.) Every tool gets the three hosts in one
+command and works on them side by side: Ansible and pyinfra as a list on the
+command line, tend in a fleet file that the harness writes, with the same
+config directory for each host. Runs of tend before fleet files (up to
+`20261222-1030-tend-main`) started one process per host instead, as a shell
+loop would do.
 
 Each run records, per step: wall time, exit status, the number of changes the
 tool reported, and the verify result; per scenario, the CPU steal time on the
@@ -118,7 +121,8 @@ Static metrics, from the implementation files (`./bench static`):
 - **Idiomatic code.** Each implementation was written as a strong
   practitioner of that tool would write it for production, using only what
   ships with the tool (Ansible's bundled collections, pyinfra's operations,
-  tend's resource types), and then reviewed against the other two for
+  tend's resource types and its own providers, `docker` and `postgres`), and
+  then reviewed against the other two for
   equivalence and idiom: no strawman verbosity, no golfing. Where a tool has
   no building block for a job, its escape hatch is used and the gap recorded.
 - **Recommended settings.** Ansible runs with its default ssh arguments
@@ -135,15 +139,20 @@ Static metrics, from the implementation files (`./bench static`):
   medians, and compare runs made with the same `bench.json`.
 - **Times are what a user sees**, overheads included: Ansible's fact
   gathering where a playbook uses facts, pyinfra's fact collection, tend's
-  agent. tend uploads its agent (17 MB on main) on the first run against a host and
-  caches it by checksum, so in single-host cases the upload falls in the
-  preview step, not the first deploy; the fleet case, which has no preview,
-  includes it.
+  agent. tend uploads its agent (19 MB on main), and the provider a config
+  uses (under 5 MB each), on the first run against a host and caches them by
+  checksum, so in single-host cases the upload falls in the preview step, not
+  the first deploy; the fleet case, which has no preview, includes it.
+- **tend's providers are not in its releases yet.** The benchmark builds them
+  from the same commit as tend, as tend's documentation says to do. Until a
+  release has them, a user of the `docker-compose` and `postgres` cases has
+  that extra step.
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
-  its change detection; Ansible does neither. tend runs one `apt-get install`
-  per package resource (and dpkg's hooks, needrestart included, after each),
-  where Ansible and pyinfra install a list in one call; tend refreshes the
-  package lists in every apply that installs something.
+  its change detection; Ansible does neither. Ansible and pyinfra install a
+  list of packages in one call; tend does so for package resources that
+  follow each other in a run (one `apt-get install` per resource before
+  `195d6397c367`). tend refreshes the package lists in every apply that
+  installs something.
 - **Same-datacentre controller.** Round trips under a millisecond understate
   what Ansible's and pyinfra's per-task round trips, and tend's agent upload,
   cost from a laptop or a CI runner elsewhere.

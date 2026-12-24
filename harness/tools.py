@@ -4,19 +4,21 @@ how many things the run changed.
 
 Every tool connects as bench@<ip> through the same ssh client config
 (.state/ssh/config) and escalates with sudo:
-  tend     sudo is built in;
+  tend     sudo is built in; several hosts are listed in a fleet file, as in
+           the inventory that the other two get on the command line;
   ansible  become = True in tools/ansible/ansible.cfg;
   pyinfra  --sudo.
 Implementations do not configure connection or privilege themselves.
 """
+import glob
 import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 from .paths import ROOT, TOOLS, config
 from .ssh import SSH_CONFIG
@@ -102,9 +104,13 @@ class Tend(Tool):
     def binary(self):
         return os.path.join(TOOLS, "tend", "tend")
 
+    def provider(self, name):
+        return os.path.join(TOOLS, "tend", "providers", name)
+
     def install(self, ref=None, repo=None):
-        """Build tend from a git ref of its repository, static, as its
-        README says. The binary also goes to hosts as the agent."""
+        """Build tend and its providers from a git ref of its repository,
+        static, as its README says. The binary also goes to hosts as the
+        agent. Releases do not include the providers yet."""
         cfg = self._cfg()
         repo = os.path.expanduser(repo or cfg["repo"])
         ref = ref or cfg["ref"]
@@ -116,11 +122,17 @@ class Tend(Tool):
         subprocess.run(f"git -C {repo} archive {sha} | tar -x -C {src}", shell=True, check=True)
         go = _ensure_go(src)
         out = self.binary()
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN="local")
+        shutil.rmtree(os.path.dirname(out), ignore_errors=True)
+        os.makedirs(os.path.dirname(out))
+        env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN="local", ARCHS="amd64",
+                   PATH=os.path.dirname(go) + os.pathsep + os.environ["PATH"])
         start = time.monotonic()
         subprocess.run([go, "build", "-trimpath", "-ldflags", f"-s -w -X main.version={sha[:12]}",
                         "-o", out, "./cmd/tend"], cwd=src, env=env, check=True)
+        for main in sorted(glob.glob(os.path.join(src, "providers", "*", "main.go"))):
+            name = os.path.basename(os.path.dirname(main))
+            subprocess.run([os.path.join(src, "scripts", "build-provider"), name, self.provider(name)],
+                           cwd=src, env=env, check=True)
         secs = time.monotonic() - start
         with open(os.path.join(TOOLS, "tend", "SOURCE"), "w") as f:
             f.write(f"{repo} {ref} {sha}\n")
@@ -136,12 +148,19 @@ class Tend(Tool):
         except FileNotFoundError:
             return "unknown"
 
-    def _args(self, impl, host):
-        return ["-c", impl, "--host", f"bench@{host}",
-                "--ssh-option=-F", f"--ssh-option={SSH_CONFIG}"]
+    def _args(self, impl):
+        """What every command gets: the ssh client config, and where the
+        providers are that the config declares."""
+        names = set()
+        for f in glob.glob(os.path.join(impl, "*.hcl")):
+            with open(f) as fh:
+                names.update(re.findall(r'^provider "([^"]+)"', fh.read(), re.M))
+        return ["--ssh-option=-F", f"--ssh-option={SSH_CONFIG}",
+                *(f"--provider={n}={self.provider(n)}" for n in sorted(names))]
 
     @staticmethod
     def changes(out):
+        """The changes of one host's plan."""
         if re.search(r"^No changes: the host matches the config\.$", out, re.M):
             return 0
         m = re.search(r"^Plan: (.+)\.$", out, re.M)
@@ -149,29 +168,42 @@ class Tend(Tool):
             return None
         return sum(int(n) for n in re.findall(r"(\d+) to ", m.group(1)))
 
-    def _many(self, cmd_for, hosts, timeout):
-        """tend manages one host per run: run one per host, all at once, as
-        a shell loop with & and wait would."""
-        start = time.monotonic()
-        with ThreadPoolExecutor(len(hosts)) as ex:
-            res = list(ex.map(lambda h: _run(cmd_for(h), self.env(), ROOT, timeout), hosts))
-        secs = time.monotonic() - start
-        out = "".join(f"### {h}\n{r[1]}" for h, r in zip(hosts, res))
-        code = next((r[0] for r in res if r[0] not in (0, 2)), 0) if len(hosts) > 1 else res[0][0]
-        if len(hosts) > 1 and code == 0 and any(r[0] == 2 for r in res):
-            code = 2
-        changes = [self.changes(r[1]) for r in res]
-        total = None if any(c is None for c in changes) else sum(changes)
-        return {"exit": code, "seconds": secs, "changes": total, "output": out}
+    @classmethod
+    def fleet_changes(cls, out, hosts):
+        """The changes of every host's plan in the output of a fleet run, which
+        shows a plan once, indented, under the names of the hosts that share
+        it. None if a host's plan is missing."""
+        found = {}
+        for names, body in re.findall(r"^(\S.*):\n((?:  .*\n|\n)+)", out, re.M):
+            n = cls.changes(textwrap.dedent(body))
+            found.update((h, n) for h in names.split(", ") if h in hosts and h not in found)
+        n = [found.get(h) for h in hosts]
+        return None if None in n else sum(n)
+
+    def _go(self, command, impl, hosts, extra, timeout):
+        """Run command on one host with --host, or on several with a fleet
+        file that gives each of them the same config directory."""
+        args = [self.binary(), command, *self._args(impl), *extra]
+        if len(hosts) == 1:
+            code, out, secs = _run([*args, "-c", impl, "--host", f"bench@{hosts[0]}"], self.env(), ROOT, timeout)
+            return {"exit": code, "seconds": secs, "changes": self.changes(out), "output": out}
+        names = {f"host-{i}": h for i, h in enumerate(hosts, 1)}
+        with tempfile.TemporaryDirectory() as d:
+            fleet = os.path.join(d, "fleet.hcl")
+            with open(fleet, "w") as f:
+                f.write(f'group "all" {{\n  config = [{json.dumps(os.path.relpath(impl, d))}]\n}}\n')
+                for name, h in names.items():
+                    f.write(f'\nhost "{name}" {{\n  ssh = "bench@{h}"\n}}\n')
+            code, out, secs = _run([*args, "-f", fleet], self.env(), ROOT, timeout)
+        return {"exit": code, "seconds": secs, "changes": self.fleet_changes(out, list(names)), "output": out}
 
     def apply(self, impl, hosts, timeout):
-        r = self._many(lambda h: [self.binary(), "apply", *self._args(impl, h), "-y"], hosts, timeout)
+        r = self._go("apply", impl, hosts, ["-y"], timeout)
         r["ok"] = r["exit"] == 0
         return r
 
     def check(self, impl, hosts, timeout):
-        r = self._many(lambda h: [self.binary(), "plan", *self._args(impl, h), "--detailed-exitcode"],
-                       hosts, timeout)
+        r = self._go("plan", impl, hosts, ["--detailed-exitcode"], timeout)
         r["ok"] = r["exit"] in (0, 2)
         return r
 

@@ -119,7 +119,7 @@ def _read(p):
 # --- units and escapes per tool -------------------------------------------
 
 TEND_BLOCK = re.compile(r'^([a-z_]+)\s+"([^"]+)"\s*\{', re.M)
-TEND_NON_RESOURCES = {"variable", "output"}
+TEND_NON_RESOURCES = {"variable", "output", "provider"}
 
 
 # A shell command whose job is to remove something, in any tool.

@@ -70,7 +70,9 @@ Rules, the same for every tool:
   No golfing to cut lines, no padding, no clever tricks a practitioner
   would not use. Comments only where a practitioner would put them (they are
   not counted).
-- Only what ships with the tool: tend's built-in resource types; Ansible's
+- Only what ships with the tool: tend's built-in resource types and its own
+  providers (`docker`, `postgres`; the harness passes `--provider` for those a
+  config declares); Ansible's
   `ansible.builtin` and the collections bundled in the `ansible` package
   (`community.general`, `ansible.posix`, `community.docker`,
   `community.postgresql`, ...), no Galaxy roles; pyinfra's own operations and

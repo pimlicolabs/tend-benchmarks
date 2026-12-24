@@ -13,7 +13,7 @@ Benchmarks of tend against Ansible and pyinfra. Read before changing anything:
 - **Droplets.** Create, rebuild and delete droplets only through `./bench`.
   It touches nothing but droplets tagged `tend-bench` (runs) or
   `tend-bench-dev` (authoring). The DigitalOcean account has other people's
-  droplets and a 30-droplet limit; a run uses 12. Never delete a droplet by
+  droplets and a 100-droplet limit; a run uses 12. Never delete a droplet by
   hand. After an interrupted run, `./bench infra down` removes its droplets;
   `./bench dev down <name>` removes a dev droplet. Before you finish, check
   that `./bench dev list` is empty and that no run droplets are left.
