@@ -3,9 +3,10 @@ import argparse
 import json
 import os
 import sys
+import threading
 
 from . import do, scenario, ssh, targets, tools
-from .paths import case_meta, impl_dir, list_cases
+from .paths import case_dir, case_meta, impl_dir, list_cases
 
 
 def _dev(name):
@@ -54,24 +55,47 @@ def _host(h):
     return d["ip"]
 
 
+def _hosts(names):
+    """Hosts, comma-separated: one, or for a fleet case its hosts in the
+    order of case.json."""
+    return [_host(h) for h in names.split(",")]
+
+
 def cmd_apply(a, kind):
     ssh.write_ssh_config()
     t = tools.get(a.tool)
-    r = getattr(t, kind)(impl_dir(a.case, a.tool, a.version), [_host(a.host)], 1800)
+    hosts = _hosts(a.host)
+    inv = scenario.inventory(a.case, a.version, hosts)
+    r = getattr(t, kind)(impl_dir(a.case, a.tool, a.version), hosts, 1800, **({"inventory": inv} if inv else {}))
     print(r["output"])
     print(f"[bench] {kind}: ok={r['ok']} exit={r['exit']} seconds={r['seconds']:.1f} changes={r['changes']}")
     sys.exit(0 if r["ok"] else 1)
 
 
 def cmd_verify(a):
-    r = scenario.verify(a.case, a.version, _host(a.host))
-    print("PASS" if r["ok"] else "FAIL\n" + "\n".join(r["failures"]))
-    sys.exit(0 if r["ok"] else 1)
+    rs = scenario.verify_all(a.case, a.version, _hosts(a.host))
+    ok = all(r["ok"] for r in rs)
+    print("PASS" if ok else "FAIL\n" + "\n".join(f for r in rs for f in r["failures"]))
+    sys.exit(0 if ok else 1)
 
 
 def cmd_drift(a):
-    ok, out = scenario.drift(a.case, _host(a.host))
+    ok, out, _ = scenario.drift_all(a.case, _hosts(a.host))
     print(out)
+    sys.exit(0 if ok else 1)
+
+
+def cmd_reference(a):
+    """A case's reference.sh on its host, or in a fleet case with roles on
+    every host, with the arguments verify.sh gets there."""
+    hosts = _hosts(a.host)
+    inv = scenario.inventory(a.case, a.version, hosts)
+    ok = True
+    for i, h in enumerate(hosts):
+        args = scenario.script_args(a.version, inv, inv[i]["name"]) if inv else a.version
+        o, out = scenario.run_script(h, os.path.join(case_dir(a.case), "reference.sh"), args)
+        print(out)
+        ok = ok and o
     sys.exit(0 if ok else 1)
 
 
@@ -82,8 +106,12 @@ def cmd_scenario(a):
         drops = [do.find(_dev(h), do.DEV_TAG) for h in a.hosts.split(",")]
         if None in drops:
             sys.exit("--reset takes dev droplet names (./bench dev list), not addresses")
-        for d in drops:
-            targets.reset(d)
+        # side by side: a fleet case has several
+        threads = [threading.Thread(target=targets.reset, args=(d,)) for d in drops]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
     r = scenario.Scenario(a.tool, a.case, hosts, logdir=a.logdir).run()
     r["summary"] = scenario.summarize(r)
     if a.json:
@@ -163,7 +191,7 @@ def main(argv=None):
         s.add_argument("tool", choices=tools.TOOL_NAMES)
         s.add_argument("case")
         s.add_argument("version", choices=["v1", "v2"])
-        s.add_argument("host", help="dev droplet name or address")
+        s.add_argument("host", help="dev droplet name or address (a fleet case with roles: all of them, comma-separated)")
         s.set_defaults(f=lambda a, k=kind: cmd_apply(a, k))
 
     s = sub.add_parser("verify", help="run a case's verify.sh on a host")
@@ -176,6 +204,12 @@ def main(argv=None):
     s.add_argument("case")
     s.add_argument("host")
     s.set_defaults(f=cmd_drift)
+
+    s = sub.add_parser("reference", help="run a case's reference.sh on a host")
+    s.add_argument("case")
+    s.add_argument("version", choices=["v1", "v2"])
+    s.add_argument("host")
+    s.set_defaults(f=cmd_reference)
 
     s = sub.add_parser("scenario", help="run the full benchmark scenario for one tool and case")
     s.add_argument("tool", choices=tools.TOOL_NAMES)

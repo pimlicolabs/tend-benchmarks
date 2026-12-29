@@ -55,14 +55,16 @@ def _files(d, kinds):
     out = []
     if not os.path.isdir(d):
         return out
-    for dirpath, _, files in os.walk(d):
+    for dirpath, dirs, files in os.walk(d):
+        if "__pycache__" in dirs:
+            dirs.remove("__pycache__")
         for f in sorted(files):
             p = os.path.join(dirpath, f)
             rel = os.path.relpath(p, d)
             out.append({"path": rel, "kind": kinds.get(rel, "asset"), "content": _read(p, "(binary)")})
     # entry point first, then code, templates, assets
     order = {"code": 0, "template": 1, "asset": 2}
-    entry = {"playbook.yml", "deploy.py", "main.hcl"}
+    entry = {"playbook.yml", "deploy.py", "main.hcl", "fleet.hcl"}
     return sorted(out, key=lambda x: (x["path"] not in entry, order.get(x["kind"], 3), x["path"]))
 
 
