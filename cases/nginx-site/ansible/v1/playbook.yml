@@ -67,9 +67,8 @@
         enabled: true
 
   handlers:
-    # Handlers run in the order listed here. systemctl reload does not test
-    # the config (nginx logs the error and keeps the old one), so a broken
-    # config must fail the run here, before the reload.
+    # Handlers run in the order listed here. A broken config fails the run at
+    # the test, with nginx's own error, and nginx is never asked to reload it.
     - name: Test the nginx config
       ansible.builtin.command: nginx -t
       changed_when: false

@@ -213,9 +213,11 @@ enabled; drift does not disable it), after `nginx -t` passes.
   told apart from a start and is not checked; the requirement is the same.
   Implementations must not set file mtimes themselves.
 - **Validation** cannot be observed in the end state; it is checked by
-  reading the implementations. On Ubuntu, `systemctl reload nginx` succeeds
-  even when the new configuration is invalid (nginx logs the error and keeps
-  the old one), so a reload alone is not validation.
+  reading the implementations. On Ubuntu 24.04 `systemctl reload nginx` fails
+  when the new configuration has a syntax error, and nginx keeps the old one,
+  but nginx's own message is then only in the journal. The spec asks for
+  `nginx -t` before the reload, so that the run fails with that message and
+  nginx is never asked to load a broken configuration.
 - **Order.** The package creates `/etc/nginx/sites-available` and
   `sites-enabled`, and its install starts nginx with the default site, so a
   first deploy always ends with a reload.
