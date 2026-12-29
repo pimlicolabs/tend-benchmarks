@@ -1,0 +1,2 @@
+<h1>{{ inventory_hostname }}</h1>
+<p>database: {{ hostvars[groups['db'] | first].ansible_host }}:6379</p>

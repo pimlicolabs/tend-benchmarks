@@ -1,0 +1,19 @@
+# The bench fleet: what every host gets, then what its role adds. The hosts,
+# their addresses and their roles come from hosts.json (inventory.py).
+- name: Configure every host
+  hosts: all
+  gather_facts: false
+  roles:
+    - common
+
+- name: Configure the web hosts
+  hosts: web
+  gather_facts: false
+  roles:
+    - web
+
+- name: Configure the db host
+  hosts: db
+  gather_facts: false
+  roles:
+    - db

@@ -1,0 +1,38 @@
+- name: Install nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the site's directory
+  ansible.builtin.file:
+    path: /var/www/fleet
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render the site's page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/fleet/index.html
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render the site's config
+  ansible.builtin.template:
+    src: fleet.conf.j2
+    dest: /etc/nginx/conf.d/fleet.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+# The unit runs nginx -t before it starts nginx.
+- name: Start nginx and enable it at boot
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true

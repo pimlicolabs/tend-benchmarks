@@ -1,0 +1,18 @@
+{
+  "title": "Fleet with roles: web and db hosts from a list",
+  "summary": "Three hosts that another tool lists in hosts.json, with a role each: accounts, a message of the day and the fleet's addresses on every host, nginx on the web hosts with a page that names the db host, Redis on the db host with a value of its group. The edit takes one host out of the web role, adds a user everywhere and changes the group's value.",
+  "tags": ["fleet", "roles", "inventory", "templates", "removal"],
+  "fleet": {
+    "v1": [
+      {"name": "web-1", "role": "web"},
+      {"name": "web-2", "role": "web"},
+      {"name": "db-1", "role": "db"}
+    ],
+    "v2": [
+      {"name": "web-1", "role": "web"},
+      {"name": "web-2", "role": "spare"},
+      {"name": "db-1", "role": "db"}
+    ],
+    "drift": ["web-1", "db-1"]
+  }
+}

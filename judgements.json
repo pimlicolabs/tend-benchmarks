@@ -83,6 +83,20 @@
       "rationale": "Only the ufw package is an operation. Every default, rule and the enable is a server.shell `ufw` command inside a Python `if` on facts read first (`FileContents`, `Command` running `ufw show added` and `ufw status`), because pyinfra has no ufw operation. v2 adds a `REMOVED_RULES` list with a delete loop, and the ssh-before-enable order is by position."
     }
   },
+  "fleet-roles": {
+    "tend": {
+      "score": 4,
+      "rationale": "The fleet file declares a group per role and makes the hosts from `hosts.json` (`hosts` with `for_each` over `jsondecode`); every role's directory is end state: users over a set, `hosts_entry` over `fleet.hosts`, templates fed from `fleet.host` and the db group's variable, packages and services. v2 is three edits (a name in the set, the value `128mb`, an empty group `spare`), and nothing is written for `web-2`: it leaves the group, so nginx and the site are removed because no config declares them there. Redis restarts through `restarted_by`, and the sudo rule uses `validate`. The one seam is `nginx -t`: an `exec` triggered by the site's file, which the service names in `reloaded_by`. `file`'s `validate` checks one file and the site is valid only inside nginx's whole config, so it is a gap of the tool; it is still a shell command with a trigger chain wired by hand, which keeps this just under 5."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "An inventory script turns `hosts.json` into a group per role, `group_vars` hold the users and the memory limit, and three plays apply three roles whose tasks are state modules (`user`, `authorized_key` with `exclusive`, `copy` with `validate`, `template`, `blockinfile`, `apt`, `systemd_service`), so the files read as the end state. The seams: Redis is restarted and nginx reloaded by handlers, and the nginx handler runs `nginx -t` through `command` first (Ansible has no module that tests nginx's whole config: a gap of the tool); the order inside a role is the order of the tasks; and v2 adds a fourth play for `all:!web` with a task file that removes the package and deletes two paths with `state: absent`, because nothing in Ansible undoes a role on a host that left its group. No task is conditioned on an earlier result. A handler-held command, two handlers and one explicit removal: a few seams around a declared state."
+    },
+    "pyinfra": {
+      "score": 3,
+      "rationale": "The inventory reads `hosts.json`, `group_data` holds the users and the memory limit, and most operations state an end (`server.user` with `public_keys` and `delete_keys`, `files.template`, `files.block`, `apt.packages`, `systemd.service`). But about a third of the case is written as steps. The sudo rule, since `files.put` cannot validate: a `Sha256File` fact compared in Python decides whether to upload a candidate, `server.shell` runs `visudo -cf` and `mv`, and a third operation sets owner and mode. The nginx test is a `server.shell` under `_if=site.did_change`, and the nginx reload and the Redis restart are operations under `did_change` too: three conditions on what an earlier step did (pyinfra has no handlers). v2's removal is a task file of three `present=False` operations that every host outside the web group runs. The order is the order of the text. The shell commands are gaps of the tool (no validation hook, no nginx test), not the author's choice; with the removal and the conditions they take the sudo rule, the reload, the restart and `web-2`'s change out of the declared state."
+    }
+  },
   "git-deploy": {
     "tend": {
       "score": 4,

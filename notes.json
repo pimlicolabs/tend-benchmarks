@@ -700,6 +700,152 @@
     },
     "_review_notes": "I changed nothing in cases/firewall. All six directories reach exactly the spec's end state with the same semantics: in every tool, 22/tcp is in place before `ufw --force enable`, v2 changes run in place on the enabled firewall with no reset and no re-add of 22, and the defaults are declared even though they are the shipped values. Nothing extra is installed or written, and validation, reload and secrets do not apply to this case. The summaries above come from the implementers' smoke run (results/20261218-1335-smoke): every property was true for all three tools. I did not re-run the scenarios because no implementation changed.\n\nStatic metrics: tend 34 lines, 3 exec. Ansible 27 lines, 0 escapes. pyinfra 36 lines, 3 server.shell. None of them is padded or golfed.\n\nI used the dev droplet review-firewall for one probe. With ufw uninstalled, pyinfra v1 failed at prepare (its facts run before apt.packages), while tend v1 installed ufw, configured it and passed verify.\n\nspec.md, verify.sh and drift.sh have no bugs, so I left them as they are.\n\nTwo harness observations, outside my edit scope, for the orchestrator:\n1. harness/static.py counts pyinfra removals only through present=False, so pyinfra's v2 `ufw delete` loop shows rm=0 while Ansible's `delete: true` shows rm=1.\n2. tend's change count includes adoptions (7 reported changes on the first deploy, 3 of them adoptions), so its change counts are not comparable one for one with the other tools.\n\nThe droplet tb-dev-review-firewall is destroyed, and no review droplets remain under the tend-bench-dev tag."
   },
+  "fleet-roles": {
+    "tend": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "No way to test a service's whole config before the service is reloaded: systemd_service has no such argument, and file.validate checks one file, while the site is a snippet that nginx.conf includes. Checked against tend 18e28fc.",
+          "workaround": "exec \"nginx_test\": nginx -t, with unless = \"nginx -t -q\" and triggered_by the site's file. The service has reloaded_by = exec.nginx_test, so a failed test ends the run before the reload."
+        }
+      ],
+      "limitations": [
+        "A host that loses the db role and gets it back does not come up in the first apply. tend deletes /etc/redis/redis.conf and removes the package without purging it; the next install does not bring back a config file that was deleted, so the package starts Redis five times without one, systemd refuses more starts for ten seconds, and tend's own start fails with \"systemctl: exit status 1\". An apply 15 seconds later succeeded. No step of this case does it; found in the review with tend 18e28fc."
+      ],
+      "spec_changes": [],
+      "notes": "fleet.hcl has the groups all, web and db, each with a config directory (base, web, db). The hosts come from hosts.json: a hosts block with for_each over jsondecode(file(...)) by name, where the role is the group. The Redis limit is a value (vars) of the group db.\n\nWhat every host gets is a directory that the group all names, not a module: it is there once per host, and a module cannot read fleet. The entries in /etc/hosts are one hosts_entry with for_each = fleet.hosts, and the page takes the db host's address from fleet.groups.db. tend has no function that insists on exactly one element, so values(fleet.groups.db)[0] fails without a db host and takes the first of several.\n\nauthorized_keys is a file, not an authorized_key: the spec wants the file to hold exactly one line, and authorized_key leaves other lines alone.\n\nv2 adds carol to one set and her key file, changes the group's value, and declares the empty group spare, because a role in hosts.json that no group block declares is an error of the fleet file. Nothing is written to remove nginx: web-2 is no longer in the group web, so tend deletes the package, the site and the directory there.\n\nTried on three dev droplets beyond the scenario:\n1. A broken site on web-1 (v2 state): the apply fails with nginx's own error, nginx keeps its process and serves the page. A second apply fails again. The apply with the fixed site tests and reloads, and the next plan shows no changes.\n2. The journals: in v2 nginx on web-1 is neither reloaded nor restarted, and Redis is restarted once.\n3. A reboot of all three hosts in the v2 state: verify.sh passes and the plan shows no changes.\nOffline, tend validate accepts the same config with four other hosts in hosts.json.\n\nScenario from the review against tend 18e28fc, on the same three dev droplets as the other two tools, seconds (changes over the three hosts): check_fresh 1.5 s (45), apply_v1 14.0 s (45), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 1.0 s (3), drift_fix 1.4 s (3), apply_v2 11.7 s (21), noop_v2 1.0 s (0). The author's had the same change counts. The tool ran on the authoring machine, not on a controller in the same datacentre. Static: v1 145 lines (127 code, 18 template), v2 146, 17 resources, 1 exec, 6 lines changed for v2, 0 removal steps.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "No defect found; the code is unchanged. It uses what tend has for this: groups with a config directory each, a hosts block over hosts.json, the group's value in vars, other hosts' addresses from fleet. The nginx test is written as in nginx-site.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host had no nginx left and a running Redis.",
+        "Hand edits finer than the case's drift, on web-1: the mode of deploy's home, a second key, an extra group, the mode of the sudoers file, a line in fleet.conf, a line out of /etc/hosts. tend saw and repaired all six. Ansible and pyinfra repaired five: neither sets the mode of the home, which useradd gives it (the same in users-ssh).",
+        "A broken fleet.conf failed two applies in a row, nginx kept serving, and the fixed file was reloaded. Ansible and pyinfra fail once and report success the second time.",
+        "Equivalent to the other two: same accounts, files, owners and modes, sudoers checked before it is installed, nginx -t before a reload, a restart of Redis only when its config changes."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "ansible": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "Undoing what a role did on a host that leaves its group. A play for the group web no longer touches web-2, so nginx and the site would stay there and nothing would report it.",
+          "workaround": "v2 adds roles/web/tasks/remove.yml (apt state: absent for nginx, file state: absent for the site's config and directory) and a play for every host outside the group web (all:!web) that imports it with tasks_from."
+        },
+        {
+          "missing": "An inventory plugin that reads a list of hosts from a JSON file.",
+          "workaround": "An inventory script (inventory.py, 12 lines) that turns hosts.json into one group per role, with ansible_host and fleet_role as host variables."
+        },
+        {
+          "missing": "A module that tests the complete nginx configuration before a reload. The template module's validate: cannot do it: fleet.conf is a server block, not a full nginx.conf.",
+          "workaround": "A handler that runs ansible.builtin.command nginx -t (changed_when: false) before the handler that reloads, both listening on 'Reload nginx'. This is the one escape hatch, the same as in nginx-site."
+        }
+      ],
+      "limitations": [
+        "check_fresh is false. In check mode on a fresh host nginx is not installed, so the task 'Start nginx and enable it at boot' fails on both web hosts with 'Could not find the requested service nginx: host'. All web hosts have then failed, so the run ends there and the db play is not previewed. The tasks before it (26 changes on the three hosts) are shown. Skipping the service task with 'when: not ansible_check_mode' would make the step pass, but it would hide a stopped nginx from the drift check, so it is not done.",
+        "Plays run one after the other: Redis is installed on the db host only when the web hosts are done. That is how plays per role work in Ansible.",
+        "After a failed nginx -t the new fleet.conf stays on disk and nginx keeps serving the old config. The next run sees no change of the file, notifies no handler and ends green (tried by the author and in the review). This is how handlers work; the spec asks only that the failed test fails the run."
+      ],
+      "spec_changes": [],
+      "notes": "Files: cases/fleet-roles/ansible/v1 and v2. playbook.yml has one play per group (all, web, db), each with one role of the implementation's own (common, web, db). v2 adds a play for the hosts outside web that removes what the role web sets up. group_vars/all.yml holds the list of ops users, group_vars/db.yml the Redis memory limit.\n\nHow the hosts are read: an inventory script, not a first play with add_host. With a script the hosts are in the inventory before any play starts, so group_vars, --limit, ansible-inventory and ad-hoc commands work as with any inventory, and no task reports about localhost. add_host makes hosts only inside that one playbook run, and needs changed_when: false to keep a no-op run at 0. The script prints _meta.hostvars, so Ansible calls it once.\n\nHow a host knows the others: ansible_host of each host is an inventory variable, so hostvars gives it without gathering facts. /etc/hosts is a blockinfile with a Jinja loop over groups['all']; the page takes hostvars[groups['db'] | first].ansible_host.\n\nScenario of the final code, from the review (--reset, three dev droplets, started from the workspace machine and not from a controller in the same region):\n- check_fresh: 14.9s, failed as explained under limitations (26 changes shown).\n- apply_v1: 43.5s, 31 changes, verified on the three hosts.\n- noop_v1: 16.7s, 0 changes.\n- check_clean: 17.9s, 0 changes.\n- drift_check: 17.9s, 3 changes (the page and the stopped nginx on web-1, deploy's key on db-1).\n- drift_fix: 16.6s, 3 changes, verified.\n- apply_v2: 23.5s, 11 changes, verified: web-1 2 (carol and her key), web-2 5, db-1 4. No handler ran on web-1.\n- noop_v2: 20.1s, 0 changes.\nThe author's scenario, with the removal play on the group spare only, had the same change counts.\nStatic: v1 154 lines (136 code, 18 template), 17 tasks and handlers, 1 escape hatch; v2 174 lines, 19 tasks and handlers, 2 of them removals; 23 lines changed for v2.\n\nPitfalls:\n1. The host variable is fleet_role, set by the inventory script; the group name says the same, but a variable reads better in the motd template than group_names | first.\n2. authorized_key gets path:, or --check fails for accounts that do not exist yet.\n3. In v2 the package goes first: its removal stops nginx, so deleting the site's config needs no reload.\n4. update_cache with cache_valid_time: 3600 on both apt tasks, as in the other cases.\n\nansible-lint with the production profile reports nothing for v1 and v2. The droplets are deleted.",
+      "implementer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Changed: v2's removal play ran on the group spare; it now runs on all:!web, as pyinfra's removal does. With the first draft a web host that became a db host kept nginx, its site and port 8080, and the run ended green. tend and pyinfra remove them there. With all:!web the same edit passed verify.sh. The play then also checks the db host, side by side with web-2.",
+        "Wrong comment, fixed in v1 and v2: it said that systemctl reload does not test the config. On Ubuntu 24.04 the reload of a config with a syntax error fails with exit 1 and nginx keeps the old one. The comment now gives the reason for nginx -t: the run fails with nginx's own error, before a reload is asked for. pyinfra had the same comment, and so had both nginx-site versions; it is corrected in all of them.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host passed too, after the change above.",
+        "Preview on a fresh host stays false. This is the limit of check mode that AUTHORING.md names: the unit does not exist before the package is installed. The author's reason for not skipping the task in check mode is right: the drift check would then miss a stopped nginx.",
+        "Correct as written: an inventory script with a group per role is the usual way to take hosts from another tool's list, group_vars hold the group's values, and one play per group with a role each is Ansible's usual layout for a fleet. The mode of the home comes from useradd and is not repaired after a hand edit, as in users-ssh."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "pyinfra": {
+      "attempts": 2,
+      "gaps": [
+        {
+          "missing": "Validation before write: files.put and files.template have no validate option (pyinfra 3.11.3), and systemd.service cannot test a configuration before a reload. The sudo rule needs visudo -cf, the site's config nginx -t.",
+          "workaround": "Two server.shell operations. For the sudo rule, the Sha256File fact of the live file is compared with the rule; when they differ, files.put uploads a candidate to host.get_temp_filename() and a server.shell runs visudo -cf on it and then moves it into place (as in users-ssh). For nginx, `nginx -t` runs with _if=site.did_change before the conditional reload (as in nginx-site)."
+        },
+        {
+          "missing": "No state: pyinfra does not know what the web role had put on web-2, so nothing is removed when the host leaves the group.",
+          "workaround": "v2 has a file more, tasks/web_absent.py, with three present=False operations (the package, fleet.conf, the document root). deploy.py includes it for every host that is not in the web group, so it is also evaluated on the db host, where it changes nothing. It must be kept in step with tasks/web.py by hand."
+        }
+      ],
+      "limitations": [
+        "A reload or restart depends on what this run changed. After a failed nginx -t the broken fleet.conf stays on disk and nginx keeps serving the old config; the next run sees no change of the file, tests and reloads nothing, and ends with success (tried in the review). Ansible's handlers do the same. The spec asks only that the failed test fails the run.",
+        "Operations run one after the other over the hosts: Redis is installed when the nginx installs are done. Ansible's plays do the same."
+      ],
+      "spec_changes": [],
+      "notes": "Every property is true, clean_check_empty included, in the author's two scenarios and in the review's; the code did not change between them but for one comment. Numbers of the review's: check_fresh 5.3s, 34 changes; apply_v1 36.0s, 33; noop_v1 5.4s, 0; check_clean 4.9s, 0; drift_check 5.0s, 3 (page and stopped nginx on web-1, deploy's key on db-1); drift_fix 6.8s, 3; apply_v2 14.5s, 9; noop_v2 7.9s, 0. The tool ran on the authoring machine, not on a controller in the same datacentre, so these times are not comparable with a run's.\n\n- **Layout:** pyinfra's usual one for a project: inventory.py, group_data/, a deploy.py that includes tasks/base.py for every host and tasks/web.py or tasks/db.py with local.include when the host is in that group, templates/ and files/.\n- **Inventory:** inventory.py reads hosts.json and defines the `all` group with each host's data (ssh_hostname, role), and `web` and `db` as lists of names. With `all`, a host of any role is in the run and in every /etc/hosts, in the order of the file, so v2's `spare` needs no edit there. A list per role alone would drop a host whose role has no list, and would have changed the order of /etc/hosts in v2.\n- **Other hosts' addresses:** pyinfra's `inventory` object gives them: tasks/base.py goes over it for /etc/hosts, tasks/web.py takes inventory.get_group(\"db\")[0]. No facts and no extra connection are needed. The address is the host's ssh_hostname, not copied under a second name.\n- **Group values:** redis_maxmemory in group_data/db.py, the list of users in group_data/all.py.\n- **/etc/hosts:** one files.block, pyinfra's own example for this file. It prints \"currently in beta\" for every host.\n- **The edit:** 23 lines: 16 are tasks/web_absent.py, 2 its include, 4 the two changed values, 1 carol's key.\n- **From the journal:** v2 neither reloaded nor restarted nginx on web-1, and restarted Redis once. The drift repair started nginx once.\n- **Change counts:** the dry run on fresh hosts says 34 and the apply 33: the dry run counts the owner and mode of the sudo rule and the start of the services, which the apply finds done, and lists the config test, the reload and the restart as conditional, which the harness does not count.\n- **Also tested:** a broken sudo rule fails the run on all three hosts and the live file stays; the rejected candidate is left in /tmp. A broken fleet.conf fails web-1 at `nginx -t`, before the reload: nginx keeps its process and serves the page, and the db host's operations go on. The right config after that is applied and passes. web-2 given the web role again with v2 gets nginx back, and loses it again as spare.\n- **Static:** v1 164 lines (146 code, 18 template), 18 operations, 2 escape hatches; v2 182 lines (164 code, 18 template), 21 operations, 3 of them removals.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Wrong comment, fixed in v1 and v2: it said that systemctl reload does not test the config. On Ubuntu 24.04 the reload of a config with a syntax error fails with exit 1 and nginx keeps the old one. The comment now gives the reason for nginx -t: the run fails with nginx's own error, before a reload is asked for. No operation changed.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host passed too: the removal runs on every host outside the web role.",
+        "Correct as written: the all group with ssh_hostname and role, the lists web and db, group_data for the group's values, local.include per role and the inventory object for other hosts' addresses are pyinfra's own way to do this. The sudo rule goes through a candidate and visudo -cf as in users-ssh, nginx as in nginx-site.",
+        "Added to the limitations: the reload that is lost after a failed test, tried here, and the order of the installs, so that the two entries stand for both stateless tools. The mode of the home comes from useradd and is not repaired after a hand edit, as in users-ssh.",
+        "Equivalent to the other two: same packages, files, owners, modes, checks and removals, and v2 does not touch nginx on web-1."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    }
+  },
   "git-deploy": {
     "tend": {
       "attempts": 1,
