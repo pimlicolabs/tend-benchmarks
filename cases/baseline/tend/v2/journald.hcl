@@ -13,18 +13,8 @@ file "journald" {
 }
 
 # journald has no reload: a changed drop-in takes a restart.
-#
-# Not triggered_by on a systemd_service "systemd-journald": tend fires no
-# triggers in the run that starts managing a service, so journald, which runs
-# from boot, would keep its old settings after the first deploy. The guard
-# restarts it unless it has started since the drop-in last changed, and the
-# trigger when this run changes the drop-in.
-exec "journald_restart" {
-  command      = "systemctl restart systemd-journald"
-  unless       = <<-EOT
-    started=$(systemctl show systemd-journald -p ActiveEnterTimestamp --value --timestamp=unix | tr -d @)
-    test "$started" -ge "$(stat -c %Y ${file.journald.path})"
-  EOT
-  triggered_by = [file.journald]
-  irreversible = true
+systemd_service "journald" {
+  name         = "systemd-journald"
+  enabled      = false # systemd always starts it, so it has no [Install] section
+  restarted_by = file.journald
 }

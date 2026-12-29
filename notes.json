@@ -1,35 +1,31 @@
 {
   "baseline": {
     "tend": {
-      "attempts": 2,
+      "attempts": 1,
       "gaps": [
         {
-          "missing": "A time zone written as named. tend's timezone resource counts an alias as the zone it links to and writes that: on Ubuntu, changing Europe/Berlin to zone = \"UTC\" gives /etc/localtime -> /usr/share/zoneinfo/Etc/UTC, and timedatectl prints Etc/UTC, where the spec's v2 asks for exactly UTC.",
-          "workaround": "v1's Europe/Berlin is a timezone resource. v2 replaces it with exec `timedatectl set-timezone UTC`, guarded by `timedatectl show -p Timezone --value` and irreversible, plus a file resource for /etc/timezone. That is a second exec in v2, which the shell-escape count, taken from v1, does not show."
-        },
-        {
-          "missing": "Triggers in the run that creates or adopts a resource: a systemd_service that a run starts managing fires no trigger in that run, even when the unit was already running before its config was written (pkg/engine/plan.go: 'A resource that is itself being created or replaced starts fresh and needs no trigger'). Still so on main at 195d639.",
-          "workaround": "exec.journald_restart runs `systemctl restart systemd-journald`, with triggered_by = [file.journald] and an unless that compares journald's ActiveEnterTimestamp with the drop-in's modification time. One exec in v1 and v2, where `systemd_service \"journald\" { triggered_by = [file.journald] }` would otherwise do."
+          "missing": "A time zone written as named. tend's timezone resource counts an alias as the zone it links to and writes that: on Ubuntu, changing Europe/Berlin to zone = \"UTC\" gives /etc/localtime -> /usr/share/zoneinfo/Etc/UTC and Etc/UTC in /etc/timezone, and timedatectl prints Etc/UTC, where the spec's v2 asks for exactly UTC. Tried on a droplet with tend 18e28fc.",
+          "workaround": "v1's Europe/Berlin is a timezone resource. v2 replaces it with exec `timedatectl set-timezone UTC`, guarded by `timedatectl show -p Timezone --value` and irreversible, plus a file resource for /etc/timezone. This exec is in v2 only, so the shell-escape count, taken from v1, does not show it."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "v1 sets the zone with the timezone resource, which also keeps /etc/timezone right. v2 cannot use it, because it would write Etc/UTC where the spec asks for exactly UTC (see the gap), so v2 has the timedatectl exec and a file resource for /etc/timezone, which makes the edit larger. When the timezone resource leaves the config it leaves the zone as it is, so v2 goes straight from Europe/Berlin to UTC. A symlink resource for /etc/localtime was tried instead of the exec and rejected: it tells systemd-timedated nothing, so timedatectl keeps printing the old zone until the daemon exits, 30 s after its last request. journald is restarted by an exec that the drop-in triggers and whose guard compares journald's start time with the drop-in's modification time, so the first deploy restarts it too, and so does the next apply after one that stopped between the write and the restart. iotop only leaves the package set, and tend uninstalls it because it installed it. The packages of v1 go in one apt-get install. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.4 s (9), apply_v1 11.2 s (9), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.2 s (2), apply_v2 24.6 s (9), noop_v2 1.0 s (0). Static: 39 lines, 6 resources, 1 exec, 26 lines changed for v2.",
+      "notes": "Changed for tend 18e28fc: journald is a systemd_service with restarted_by = file.journald. Before, it was an exec with a guard that compared journald's start time with the drop-in's modification time, because tend ran no trigger in the run that started to manage a service. Since tendctl #59 a service that already runs gets its trigger action in that same run, so the first deploy restarts journald too. That gap is closed, and v1 has no exec any more.\n\nenabled = false is needed: systemd-journald has no [Install] section, and tend fails the plan of a service that is to start at boot but has nothing to enable (#80).\n\nv1 sets the zone with the timezone resource, which also keeps /etc/timezone right. v2 cannot use it, because it would write Etc/UTC where the spec asks for exactly UTC (see the gap), so v2 has the timedatectl exec and a file resource for /etc/timezone, which makes the edit larger. A cost of that workaround outside the spec: tend adopts /etc/timezone, so going back from v2 to v1 fails the plan until a removed block says what happens to that file. A symlink resource for /etc/localtime was tried instead of the exec, with tend main 195d639, and rejected: it tells systemd-timedated nothing, so timedatectl keeps printing the old zone until the daemon exits, 30 s after its last request.\n\niotop only leaves the package set, and tend uninstalls it because it installed it. The packages of v1 go in one apt-get install.\n\nTried on a droplet beyond the scenario: after a reboot the plan shows no changes and verify passes; a host with another version of the drop-in and no tend state gets the restart on the first apply; changing v2's zone to Europe/Paris sets it once, and the next plan shows no changes.\n\nThe implementation as it was for 195d639 also passes every check on 18e28fc, with the same number of changes in each step.\n\nDev-droplet scenario of the final code against tend 18e28fc, seconds (changes): check_fresh 1.5 s (9), apply_v1 10.8 s (9), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.0 s (2), drift_fix 1.4 s (2), apply_v2 22.3 s (9), noop_v2 1.0 s (0). Static: 35 lines, 6 resources, 0 execs in v1 and 1 in v2, 26 lines changed for v2.",
       "implementer_summary": {
-        "apply_v1": false,
+        "check_fresh": true,
+        "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
-        "drift_fixed": false,
+        "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
-        "v1 did not do what the spec asks: 'systemd-journald is restarted when this file is created'. With triggered_by on a systemd_service that the same run starts managing, tend fires no trigger. journald kept its old settings after the first deploy, and apply_v1 and drift_fixed failed. The notes said correct tend code could not make this true, but the users-ssh case already meets the same kind of requirement with a guarded exec. Changed in v1 and v2: systemd_service.journald is replaced by exec.journald_restart (`systemctl restart systemd-journald`, triggered_by the drop-in). Its guard compares journald's ActiveEnterTimestamp with the drop-in's modification time. The cost is one shell escape in v1, which the static count now shows.",
-        "The replaced service resource also needed `enabled = false` as a workaround for a static unit. That line and its comment went with it.",
-        "Checked on the droplet beyond the scenario, with v2. A drop-in written without a restart (as after an apply that stopped halfway) is reported by the next plan and repaired. After a reboot there are no changes and verify passes. On a host without tend state that has another version of the drop-in and a journald started after it, the first apply restarts journald and verify passes. Changing v2's zone to Europe/Paris sets it once, and the next apply reports no changes.",
-        "v2's timedatectl exec for UTC was kept: the timezone resource treats UTC as Etc/UTC, which the spec refuses. Its comments are true, including that the replaced exec does not reset the zone."
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The restart of journald is now an argument of its service, where Ansible has a handler and pyinfra a conditional restart. enabled = false is needed and true: the unit has no [Install] section.",
+        "Tested: an apply that stops between the drop-in and the restart. With journald made to refuse a restart, the apply wrote the new file and failed. The next plan showed the restart as due since that apply, the next apply made it, and the plan after it was empty. The guard of the old exec did the same.",
+        "v2's timedatectl exec stays, as in the last review: the timezone resource writes Etc/UTC for UTC, which the spec refuses. Its comments are true.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
       ],
       "equivalent": true,
       "idiomatic": true,

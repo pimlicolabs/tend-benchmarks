@@ -1,8 +1,8 @@
 {
   "baseline": {
     "tend": {
-      "score": 3,
-      "rationale": "Packages, the message of the day, the journald drop-in, /etc/timezone and fail2ban are plain resources, and iotop goes away by leaving the package list. But two of the five parts of v2 are shell commands with hand-written guards. The journald restart is an exec whose guard compares the unit's start time with the drop-in's mtime, because a trigger on a systemd_service does not fire in the run that starts managing it. In v2 the timezone resource of v1 is swapped for an exec of timedatectl with a guard that re-implements the check the timezone type makes: that type treats UTC as an alias of Etc/UTC, which the spec refuses. Both are gaps between the tool and the spec rather than choices of the author. v1 alone, with one guarded command, would be a 4; v2 changes one value by replacing a resource with a command."
+      "score": 4,
+      "rationale": "v1 is only end state: `timezone`, `apt_package` over a set, `/etc/motd` from `templatefile` with the `host.hostname` fact, the journald drop-in as `directory` and `file`, and journald as a `systemd_service` that names the drop-in in `restarted_by`. The restart is a reference on the service's own declaration, not a command of its own. v2 uninstalls `iotop` by taking it out of the set and adds fail2ban as a package and a service. The one seam is v2's timezone: the `timezone` resource counts `UTC` as `Etc/UTC`, which the spec does not accept, so the zone is set by an `exec` (`timedatectl set-timezone`) with a hand-written `unless`, and `/etc/timezone` by a `file` beside it. It is a gap of the tool for this one name, not the author's choice, but it is still a guarded shell command for one of the case's five parts."
     },
     "ansible": {
       "score": 4,

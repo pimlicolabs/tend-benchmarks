@@ -8,7 +8,8 @@ locals {
   timezone = "UTC"
 }
 
-# Never undone: when the zone changes, the replaced resource must not reset it.
+# Nothing to undo: when it leaves the config, the zone stays as it is, as with
+# the timezone resource.
 exec "timezone" {
   command      = "timedatectl set-timezone ${local.timezone}"
   unless       = "test \"$(timedatectl show -p Timezone --value)\" = ${local.timezone}"
