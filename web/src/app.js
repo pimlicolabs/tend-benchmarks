@@ -330,7 +330,7 @@ const hasCode = c => TOOLS.some(t => c.tools[t]);
 const code = (c, t) => c && c.tools[t] ? JSON.stringify([c.tools[t].v1, c.tools[t].diff]) : '';
 const changedTools = (a, b) => BASE.filter(t => code(a, t) !== code(b, t));
 const newestRun = () => D.runs[D.runs.length - 1];
-const namesOf = tools => tools.map(t => t === 'tend' ? 'tend' : NAME[t]).join(' and ');
+const namesOf = tools => tools.map(t => t === 'tend' ? 'tend' : NAME[t]).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 // The cases for the Configs page. When cases/ has changed since the newest
 // run, D.snapshots.current has them as they are now, and they stand in for
@@ -357,7 +357,7 @@ function codeSection(c) {
   const changed = now ? changedTools(c, now) : [];
   return `<section class="band" id="code"><div class="wrap wide">
     <h2>The implementations</h2>
-    ${changed.length ? `<p class="note" style="margin-top:8px">These are the files that were benchmarked. The ${esc(namesOf(changed))} config has changed since: <a href="#configs-${esc(c.id)}">see the current one</a>.</p>` : ''}
+    ${changed.length ? `<p class="note" style="margin-top:8px">These are the files that were benchmarked. Changed since: the ${esc(namesOf(changed))} config. <a href="#configs-${esc(c.id)}">See the current files</a>.</p>` : ''}
     <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2</button></div>
     ${columns(c, ui.view)}
   </div></section>`;
