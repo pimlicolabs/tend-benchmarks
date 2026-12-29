@@ -565,11 +565,9 @@
     "tend": {
       "attempts": 1,
       "gaps": [],
-      "limitations": [
-        "If the build fails after an apply moved the checkout, the next apply does not run it again: the commit no longer changes and REVISION exists. The spec allows this, and the Ansible and pyinfra versions do the same."
-      ],
+      "limitations": [],
       "spec_changes": [],
-      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. git_repo does the whole checkout. It makes /srv/app itself, app:app 0755, although app cannot create entries in root's /srv, so there is no directory resource (the docs keep one for other permissions; an empty one that belongs to the user would be cloned into). v1 tracks `branch`; v2 sets `commit` on the same resource, so moving from the branch to the pin is an update in place: it detaches HEAD, removes README.md and styles.css, and triggers the build. A pinned commit needs no contact with GitHub in a plan, which is why noop_v2 is faster than noop_v1. The one exec is the build, which the spec requires as a command: `creates` on REVISION covers a deleted output, `triggered_by` a moved checkout.\n\nPitfalls: (1) with no directory resource, a changed mode or owner of /srv/app itself is not drift tend sees; the Ansible and pyinfra versions would repair it. The spec's drift does not include it. (2) A build that fails after the checkout moved is not tried again by the next apply, because REVISION exists; the spec allows this guard, and the other two tools' versions behave the same. (3) When the unit has its own change and a trigger fires in the same apply, tend acts on the service twice: the journal shows two restarts 0.1 s apart in apply_v2, and a start then a restart in drift_fix. The spec says one restart covers both; verify checks only the timestamps, and the config cannot avoid it. (4) A plan shows a changed unit_file only as unit_sha256 old -> new.\n\nAlso tested beyond the scenario: v2 applied directly to a host without v1's checkout, v2 back to v1, and a reboot.\n\nDev-droplet scenario against tend main 195d639, in the review on a fresh droplet, seconds (changes): check_fresh 1.5 s (5), apply_v1 2.9 s (5), noop_v1 1.6 s (0), check_clean 1.8 s (0), drift_check 1.7 s (2), drift_fix 2.7 s (2), apply_v2 1.9 s (3), noop_v2 1.0 s (0). Static: 45 lines, 5 resources, 1 exec, 6 lines changed for v2.",
+      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. git_repo does the whole checkout. It makes /srv/app itself, app:app 0755, although app cannot create entries in root's /srv, so there is no directory resource (the docs keep one for other permissions; an empty one that belongs to the user would be cloned into). v1 tracks `branch`; v2 sets `commit` on the same resource, so moving from the branch to the pin is an update in place: it detaches HEAD, removes README.md and styles.css, and triggers the build. A pinned commit needs no contact with GitHub in a plan, which is why noop_v2 is faster than noop_v1. The one exec is the build, which the spec requires as a command: `creates` on REVISION covers a deleted output, `triggered_by` a moved checkout.\n\nChanged for tend main 18e28fc: the service has the build in restarted_by. The config for 195d639 was refused, because `triggered_by` on a systemd_service is an error now, which asks for reloaded_by or restarted_by.\n\nTwo weaknesses of the version for 195d639 are gone. A build that fails after the checkout moved is tried again: with REVISION made immutable during apply_v2 the apply failed at the build, the next plan said `exec.spoon_build, triggered by git_repo.spoon (due since the apply of ...)`, and the next apply ran it and passed verify. The spec does not ask for this, and the Ansible and pyinfra versions do not do it. And the service acts once per apply: the journal shows one restart in apply_v2 and one start in drift_fix, as the spec asks, where it was two restarts, and a start and a restart.\n\nPitfalls: (1) with no directory resource, a changed mode of /srv/app itself is not drift tend sees; the Ansible and pyinfra versions would repair it. When its owner is changed, the plan fails with git's own error and does not repair it. The spec's drift does not include either. (2) A commit made in the checkout by hand now fails the plan, which names the commit, because the apply would drop it. (3) A plan shows a changed unit_file only as unit_sha256 old -> new.\n\nAlso tested beyond the scenario: v2 back to v1, and a reboot.\n\nDev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.6 s (5), apply_v1 4.1 s (5), noop_v1 1.6 s (0), check_clean 1.7 s (0), drift_check 2.4 s (2), drift_fix 3.0 s (2), apply_v2 1.9 s (3), noop_v2 1.0 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 45 lines, 5 resources, 1 exec, 6 lines changed for v2.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
@@ -581,22 +579,21 @@
         "idempotent_v2": true
       },
       "review": [
-        "No change to the code. git_repo does the whole checkout as the spec asks: /srv/app is app:app 0755, the only remote is origin, v1 is on main with its upstream, v2 is detached at the pin, and README.md and styles.css are gone. The comments are true for a reader who never saw the older version.",
-        "A build that fails after the checkout moved is not tried again. Reproduced by making REVISION immutable during apply_v2: the apply failed at the build, the next one updated only the service, and the plan then said \"No changes\" while REVISION still held main's commit. Left as it is: the spec names this case and allows the `creates` guard, and the Ansible and pyinfra versions have the same weakness. `unless` comparing REVISION with HEAD would cover it.",
-        "When the unit has its own change and the build triggers it in the same apply, spoon restarts twice (0.09 s apart in apply_v2). The spec wants one restart; verify checks only the timestamps, and the config cannot avoid it. Reported as a tend bug.",
-        "Also tested: going back from the pinned v2 to v1 (HEAD is on main again, verify passes), and a reboot (spoon is active afterwards)."
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix: the code changed only in how the restart is written (restarted_by) and in brackets. The build stays a command, as the spec asks of every tool, and runs when the checkout moves or REVISION is missing.",
+        "Recorded by the author and right: with no directory resource, a changed mode of /srv/app itself is not seen, where the Ansible and pyinfra versions repair it. The case's drift does not include it.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {

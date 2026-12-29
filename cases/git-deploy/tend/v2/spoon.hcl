@@ -25,7 +25,7 @@ git_repo "spoon" {
   path       = user.app.home
   commit     = local.spoon_commit
   user       = user.app.name
-  depends_on = [apt_package.git]
+  depends_on = apt_package.git
 }
 
 # Runs when the checkout moves, and when its output is missing.
@@ -34,11 +34,11 @@ exec "spoon_build" {
   creates      = "${git_repo.spoon.path}/REVISION"
   undo         = "rm -f ${git_repo.spoon.path}/REVISION"
   user         = user.app.name
-  triggered_by = [git_repo.spoon]
+  triggered_by = git_repo.spoon
 }
 
 systemd_service "spoon" {
   name         = "spoon"
   unit_file    = templatefile("templates/spoon.service.tmpl", { port = local.spoon_port })
-  triggered_by = [exec.spoon_build]
+  restarted_by = exec.spoon_build
 }

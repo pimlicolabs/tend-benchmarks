@@ -72,7 +72,7 @@
   "git-deploy": {
     "tend": {
       "score": 4,
-      "rationale": "The package, user, checkout and the unit with its service are resources, and going from a followed branch to a pinned commit is one attribute of git_repo. The build is an exec, which the spec requires in every tool; it has a creates guard, an undo and a trigger from the checkout, and the service has a trigger from the build. So there is one guarded command and two hand-wired triggers, with the rest of the order given by references. The guard is only the presence of the output, so together with the trigger it states when to run rather than what REVISION should hold."
+      "rationale": "The package, the user, the checkout (`git_repo`: `branch` in v1, `commit` in v2, an edit of one attribute), the unit from a template and the service are declared, and v2 changes two values and removes nothing by hand. The build is an `exec`, which the spec demands of every tool. It is tied in by hand on both sides: it runs when `git_repo` changes (`triggered_by`) or when `REVISION` is missing (`creates`, the tool's own guard, not a written test), it has an `undo`, and the service names it in `restarted_by`. So one shell command with a trigger chain around it; everything else is end state, and the order follows from references."
     },
     "ansible": {
       "score": 4,
