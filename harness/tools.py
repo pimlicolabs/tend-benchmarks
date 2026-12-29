@@ -160,13 +160,14 @@ class Tend(Tool):
 
     @staticmethod
     def changes(out):
-        """The changes of one host's plan."""
+        """The changes of one host's plan: "Plan: 1 to create, 1 undecided.",
+        where a removal that tend asks about, and fails for, is one too."""
         if re.search(r"^No changes: the host matches the config\.$", out, re.M):
             return 0
         m = re.search(r"^Plan: (.+)\.$", out, re.M)
         if not m:
             return None
-        return sum(int(n) for n in re.findall(r"(\d+) to ", m.group(1)))
+        return sum(int(n) for n in re.findall(r"\d+", m.group(1)))
 
     @classmethod
     def fleet_changes(cls, out, hosts):
