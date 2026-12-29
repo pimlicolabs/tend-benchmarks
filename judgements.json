@@ -127,8 +127,8 @@
   },
   "postgres": {
     "tend": {
-      "score": 3,
-      "rationale": "The package, drop-in, authentication rule, service and role are resources; the rule is replaced in v2 by editing its line, and its reload is a trigger. Two of the six parts are shell commands with hand-written guards. The databases are created by createdb behind a psql query piped to grep, because the postgres provider has a role type but no database type, and neither the owner nor anything else about an existing database is compared. The restart is an exec whose guard compares the pid file with the drop-in, because the service has one trigger action and it does not fire in the run that starts managing it. Both guards re-implement checks a resource would make, and with the restart being what the case is about, about a third is procedural."
+      "score": 5,
+      "rationale": "No shell command and no removal step. The package, the drop-in (`file`), the `pg_hba.conf` rule (`file_line` with a `regexp`, so v2's new network replaces the old rule by an edit of the line), the service, the role (`postgres_role`, its password from `env()`) and the databases (`postgres_database`) are each a resource that compares and converges on its own. Restart and reload are two references on the service's declaration (`restarted_by` the drop-in, `reloaded_by` the rule): written by hand, but as dependencies of a declared service, with no step of their own. The order follows from `depends_on` and references. v2 edits two values and makes the database a set of two."
     },
     "ansible": {
       "score": 4,
