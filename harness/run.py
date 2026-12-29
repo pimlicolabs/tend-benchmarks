@@ -44,6 +44,15 @@ def _git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], text=True, capture_output=True).stdout.strip()
 
 
+def hosts_of(case, cfg):
+    """How many targets a scenario of case takes: a fleet case with roles
+    names its hosts, a fleet_of case gets fleet_hosts, any other case one."""
+    meta = case_meta(case)
+    if "fleet" in meta:
+        return len(meta["fleet"]["v1"])
+    return cfg["fleet_hosts"] if "fleet_of" in meta else 1
+
+
 class Lane:
     """One controller with every tool, its target pool and its jobs."""
 
@@ -77,7 +86,7 @@ class Lane:
             self._setup_controller()
             for t in threads:
                 t.join()
-            need = self.cfg["fleet_hosts"] if self.run.fleet else 1
+            need = max(hosts_of(c, self.cfg) for c in self.run.single + self.run.fleet)
             self.ok = len(self.pool) >= need
             if not self.ok:
                 log(f"{self.name}: only {len(self.pool)} targets came up")
@@ -143,7 +152,7 @@ class Lane:
             for c in self.run.single:
                 yield tool, c, rep, 1
             for c in self.run.fleet:
-                yield tool, c, rep, self.cfg["fleet_hosts"]
+                yield tool, c, rep, hosts_of(c, self.cfg)
 
     def _take(self, n):
         """n ready targets, or None if the pool has shrunk below n."""
@@ -284,8 +293,9 @@ class Run:
         # the tools the lanes rotate through; a lane skips one that is not run
         self.rotation = list(tools.TOOL_NAMES) if a.reuse else self.tools
         cases = a.cases.split(",") if a.cases else list_cases()
-        self.single = [c for c in cases if "fleet_of" not in case_meta(c)]
-        self.fleet = [c for c in cases if "fleet_of" in case_meta(c)]
+        # the cases on one host first, then those that take several
+        self.single = [c for c in cases if hosts_of(c, self.cfg) == 1]
+        self.fleet = [c for c in cases if hosts_of(c, self.cfg) > 1]
         now = datetime.datetime.now(datetime.timezone.utc)
         self.id = now.strftime("%Y%m%d-%H%M") + (f"-{a.label}" if a.label else "")
         self.outdir = os.path.join(RESULTS, self.id)

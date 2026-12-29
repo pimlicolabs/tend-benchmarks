@@ -1,0 +1,12 @@
+# Handlers run in the order listed here. A broken config fails the run at the
+# test, with nginx's own error, and nginx is never asked to reload it.
+- name: Test the nginx config
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  listen: Reload nginx
+
+- name: Reload the nginx service
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  listen: Reload nginx

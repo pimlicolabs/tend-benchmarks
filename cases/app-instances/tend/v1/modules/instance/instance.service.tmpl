@@ -1,0 +1,13 @@
+[Unit]
+Description=Instance ${name}
+After=network.target
+
+[Service]
+Type=exec
+User=${user}
+Group=${user}
+EnvironmentFile=${env_file}
+ExecStart=/usr/bin/python3 -m http.server $PORT --directory ${site}
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,8 @@
 # Docker Engine from Docker's apt repository, with its signing key pinned in
 # the config.
 
+provider "docker" {}
+
 apt_repository "docker" {
   name       = "docker"
   url        = "https://download.docker.com/linux/ubuntu"

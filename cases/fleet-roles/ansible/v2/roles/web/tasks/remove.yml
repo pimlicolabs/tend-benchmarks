@@ -1,0 +1,14 @@
+# For a host that is no web host any more. The package stops nginx when it is
+# removed, so the site's files go last and need no reload.
+- name: Remove nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: absent
+
+- name: Remove the site
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/conf.d/fleet.conf
+    - /var/www/fleet

@@ -1,6 +1,6 @@
 {
   "title": "Fleet: users and SSH on 3 hosts",
-  "summary": "The users-ssh case's v1 applied to 3 fresh hosts at once, then again as a no-op. Ansible and pyinfra take an inventory of hosts; tend manages one host per run, so its runs go in parallel from a shell loop.",
+  "summary": "The users-ssh case's v1 applied to 3 fresh hosts at once, then again as a no-op. Every tool gets the hosts in one command: Ansible and pyinfra as a list on the command line, tend in a fleet file.",
   "tags": ["fleet", "parallelism"],
   "fleet_of": "users-ssh"
 }

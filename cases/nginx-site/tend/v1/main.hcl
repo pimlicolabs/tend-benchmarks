@@ -18,7 +18,7 @@ file "vhost" {
     server_name = "bench.example.com"
     port        = 80
   })
-  depends_on = [apt_package.nginx]
+  depends_on = apt_package.nginx
 }
 
 symlink "vhost" {
@@ -26,23 +26,24 @@ symlink "vhost" {
   target = file.vhost.path
 }
 
-systemd_service "nginx" {
-  name       = "nginx"
-  depends_on = [apt_package.nginx]
+# The package's default site.
+symlink "default_site" {
+  path       = "/etc/nginx/sites-enabled/default"
+  absent     = true
+  depends_on = apt_package.nginx
 }
 
-# Disables the package's default site, tests the config and reloads nginx,
-# and does that again whenever the site changes. systemctl reload does not
-# test the config: a broken change fails the run here instead.
-#
-# Not purge_unmanaged on sites-enabled with trigger_action = "reload": the
-# package starts nginx on its default site, and a systemd_service fires no
-# triggers in the run that creates it, so the first deploy would never
-# reload nginx.
-exec "nginx_reload" {
-  command      = "rm -f /etc/nginx/sites-enabled/default && nginx -t && systemctl reload nginx"
-  unless       = "! test -e /etc/nginx/sites-enabled/default"
-  triggers     = [file.vhost, symlink.vhost]
-  depends_on   = [systemd_service.nginx]
+# nginx has to accept its complete config, of which the vhost is only a part,
+# before it is reloaded or started. When it does not, the run fails with
+# nginx's own error, and nginx keeps serving the previous config.
+exec "nginx_test" {
+  command      = "nginx -t"
+  unless       = "nginx -t -q"
+  triggered_by = [file.vhost, symlink.vhost, symlink.default_site]
   irreversible = true
+}
+
+systemd_service "nginx" {
+  name        = "nginx"
+  reloaded_by = exec.nginx_test
 }

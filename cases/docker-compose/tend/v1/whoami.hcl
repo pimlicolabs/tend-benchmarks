@@ -1,11 +1,18 @@
 # The whoami app, a compose project. Docker keeps it running and brings it
 # back after a reboot (restart: unless-stopped, and docker.service is
-# enabled); tend brings it up when the compose file changes or the project
-# is not running.
+# enabled); tend brings it up again when the compose file changes or its
+# container is not running.
 
 locals {
   whoami_image = "traefik/whoami:v1.10.4"
   whoami_port  = 8080
+}
+
+# compose up would pull the image by itself. As a resource of its own, it is
+# also deleted when the project moves on to another one.
+docker_image "whoami" {
+  name       = local.whoami_image
+  depends_on = [systemd_service.docker]
 }
 
 directory "whoami" {
@@ -15,25 +22,12 @@ directory "whoami" {
 file "whoami_compose" {
   path = "${directory.whoami.path}/compose.yaml"
   content = templatefile("templates/compose.yaml.tmpl", {
-    image = local.whoami_image
+    image = docker_image.whoami.name
     port  = local.whoami_port
   })
 }
 
-# The image is a resource of its own, so that an image that leaves the
-# config is deleted from the host, after the project has moved off it.
-exec "whoami_image" {
-  command    = "docker pull ${local.whoami_image}"
-  unless     = "docker image inspect ${local.whoami_image}"
-  undo       = "docker image rm ${local.whoami_image}"
-  depends_on = [systemd_service.docker]
-}
-
-# Compose recreates what the file changed and leaves the rest alone.
-exec "whoami_up" {
-  command    = "docker compose -f ${file.whoami_compose.path} up -d --remove-orphans"
-  unless     = "docker compose -f ${file.whoami_compose.path} ps -q --status running | grep -q ."
-  undo       = "docker compose -f ${file.whoami_compose.path} down"
-  triggers   = [file.whoami_compose]
-  depends_on = [exec.whoami_image]
+docker_compose "whoami" {
+  name = "whoami"
+  file = file.whoami_compose.path
 }

@@ -1,30 +1,44 @@
 {
-  "baseline": {
+  "app-instances": {
     "tend": {
-      "score": 4,
-      "rationale": "Packages, the templated motd, the journald directory and drop-in, and both services are resources ordered by references and depends_on, and iotop is uninstalled by dropping it from the for_each set. v1 sets the zone with the timezone resource alone; v2 replaces it with an exec, `timedatectl set-timezone` with an `unless` that compares `timedatectl show`, marked irreversible, plus a file resource for /etc/timezone. The building block exists and v1 uses it, but it records the alias UTC as Etc/UTC and v2 requires the name to be exactly UTC, so the spec's end state rules it out there. The journald restart is a trigger wired by hand on the service."
+      "score": 5,
+      "rationale": "Everything is stated as end state: one module holds an instance's user, directory, page, env file and systemd service with its unit, and the root file calls it over a map of instances. Order comes from references between resources and two depends_on, not from the position of the text. v2 removes beta by deleting its entry from the map, adds delta as one more entry, and puts the new unit line in the one template; no removal is written. The service is restarted through restarted_by on the env file and through its own unit. There is no shell command and no condition on the run."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Every part is a module (community.general.timezone, apt, template, file, copy, service) and there is no shell command. The seams are the hand-wired `notify` handler that restarts journald and an explicit `state: absent` task for iotop in v2. The directory, the drop-in and the fail2ban service are ordered only by position."
+      "rationale": "The role states an instance with modules that converge on their own (group, user, file, copy, template, systemd_service), and the playbook loops it over a list; the env file and the unit notify a restart handler named after the instance. The seam is the removal of beta: v2 adds a second list, former_instances, and a second task file that stops and disables the service, deletes its three paths and deletes the user, in an order that matters and is given only by position. One of these tasks depends on a stat registered just before it, because systemd_service fails on a unit that does not exist. All of it is a gap of the tool, which keeps no record of what it made; the author used a module for every step and no shell command. Order inside the role is also the order of the file, as always in Ansible."
     },
     "pyinfra": {
       "score": 4,
-      "rationale": "Every part is an operation and there is no server.shell. The seams are a restart gated by `_if=journald_dropin.did_change`, an explicit `apt.packages(present=False)` step for iotop, and in v2 a Python `if` on a `Command` fact (`timedatectl show`) around server.timezone. That fact guard works around the operation's own check, so it is run logic the author had to add, not a missing primitive. Order is by position."
+      "rationale": "One Python function states an instance with operations that converge (group, user, directory, two files, a template, the service), and the deploy calls it once per instance; the restart with its daemon-reload runs under _if on the env file and the unit. The seam is the removal of beta: v2 adds a second function, remove_instance, that stops and disables the service and then deletes the unit, the env file, the directory and the user with present=False, in an order that matters (the service before the user) and is given only by position. It is a gap of the tool, which keeps no record of what it made. Every step of it is an operation, none is a shell command, and none needs a hand-written guard. Order everywhere is the order of the calls, as always in pyinfra."
+    }
+  },
+  "baseline": {
+    "tend": {
+      "score": 4,
+      "rationale": "v1 is end state only: a timezone resource, a set of apt packages, the motd from a template that takes the host's name as a fact, the journald directory and drop-in, and the journald service with restarted_by on the drop-in. In v2 iotop is removed by leaving the set, and fail2ban is a package and a service joined by depends_on. The one seam is v2's timezone: an exec runs timedatectl set-timezone under an unless that compares timedatectl's own answer, with a file resource for /etc/timezone beside it. By the code's comment this is a gap of the tool: its timezone resource would write Etc/UTC where the spec wants the zone named exactly UTC, so the guard does by hand the check a resource should make."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Every part is a module that converges on its own: timezone, apt, the motd template with the hostname fact, file, copy, and service for fail2ban; the drop-in notifies a handler that restarts journald. The seam is v2's removal of iotop: a task of its own with state: absent, beside the list the package was taken from, so the result of v2 depends on that task being there. It is a gap of the tool, which keeps no record of what it installed. The order that matters (the directory before the drop-in, the package before the fail2ban service) is given only by position, as always in Ansible. There is no shell command and no condition on an earlier step."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "The packages, the motd template with the hostname fact, the journald directory and drop-in, /etc/timezone and the fail2ban service are operations that state an end state; journald's restart runs under _if on the drop-in. Two seams are left, both in v2. server.timezone is put under a Python if that reads the zone with a timedatectl command as a fact: a fact read to decide what to do, with a hand-written check, because by the comment the operation would set UTC again on every run (a gap of the tool). iotop is uninstalled by an operation of its own with present=False, since the tool keeps no record of what it installed. The order that matters is given only by position, as always in pyinfra."
     }
   },
   "binary-service": {
     "tend": {
       "score": 4,
-      "rationale": "The user, the directory, the checksummed download and the unit (a templated systemd_service) are resources ordered by references and depends_on, and the old tarball goes away because its download declaration is replaced, not through a removal step. The binary is one exec: `tar` extracting the single member, with an `unless` that checks the file's owner and mode, an `undo`, and a trigger on the download; the service is restarted through a trigger on that exec. The exec stands in for something tend lacks: archive extracts a whole tarball into a directory, and the usual pairing with a symlink is ruled out by the spec, which wants a regular file in /usr/local/bin."
+      "rationale": "The user, the download directory, the download with its pinned SHA-256 and the systemd service with its unit from a template are stated as end state, and order comes from references and depends_on. The old tarball goes away in v2 because the download's path changes; no removal is written. The seam is the binary, the centre of the case: an exec runs tar to take the one member out, under an unless written by hand that checks owner, mode and the version the binary prints, with an undo command that deletes it. By the comment it is a gap of the tool, whose archive resource extracts every member of a tarball. The service is restarted by that exec and by its own unit."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Group, user, directory, get_url with a checksum, unarchive, template and systemd_service are all modules, with no shell command. The seams are the `notify` handler for the restart and an explicit `state: absent` task that names the 1.12.1 tarball in v2. Order is by position."
+      "rationale": "Every part is a module that compares and converges: group, user, directory, get_url with the pinned checksum, unarchive taking the one member into /usr/local/bin with owner and mode, the unit template and the service; the binary and the unit notify the restart handler. The seam is v2's removal of the old tarball: a file task with state: absent that names version 1.12.1 literally, so the config carries a piece of its own history. It is a gap of the tool, which keeps no record of what it downloaded. The order that matters (user, download, extraction, unit, service) is given only by position, as always in Ansible. There is no shell command and no condition on an earlier step."
     },
     "pyinfra": {
       "score": 4,
-      "rationale": "Group, user, directory, download, unit and service are operations. The binary is extracted by a server.shell `tar` guarded only by `_if=tarball.did_change`, which is logic about the run; pyinfra has files.unarchive, which the author did not use because it has no member selection. The restart is gated by `any_changed(binary, unit)`, and v2 deletes the old tarball with an explicit `files.file(present=False)` step. It sits at the low end of 4."
+      "rationale": "Group, user, directory, the download with its pinned SHA-256, the binary's owner and mode, the unit template and the service are operations that state an end state; the restart with daemon-reload runs under _if on the binary and the unit. Two seams are left. The binary is extracted by server.shell with tar, and whether that runs is decided by whether the download changed in this run, not by the binary on the host, so a missing or wrong binary is not put right while the tarball stays. By the comment the shell is a gap of the tool (files.unarchive takes only whole archives), and the tool has no guard on a command other than such a condition or a fact read by hand. v2 deletes the old tarball with an operation of its own that names 1.12.1, since the tool keeps no record of what it downloaded. Order is given only by position, as always in pyinfra."
     }
   },
   "cron-logrotate": {
@@ -43,8 +57,8 @@
   },
   "docker-compose": {
     "tend": {
-      "score": 4,
-      "rationale": "The apt repository with its pinned key, the packages, both services, the deploy user and home, the project directory and the templated compose file are resources ordered by depends_on and references. The project itself is two execs: `docker pull` guarded by `docker image inspect` with `undo = docker image rm`, and `docker compose up -d` guarded by `compose ps --status running`, with an `undo` and a trigger on the compose file. They stand in for something tend lacks: it has no Docker image or compose resource. v2 changes only the two locals; the old image is deleted through the exec's undo, not by a removal step."
+      "score": 5,
+      "rationale": "The whole spec is resources: the repository with its pinned key, the packages, the services, the deploy user and home, the image, the project directory, the compose file and the compose project, without a shell command, trigger or condition on the run. depends_on and references give the order, including the user after the package that creates the docker group. The compose resource compares the project itself, so it covers both a changed file and a project that is down. v2 edits two values; the old image is deleted because the image resource no longer names it. The explicit image resource exists partly for that removal, but it is still a declaration of state."
     },
     "ansible": {
       "score": 4,
@@ -52,13 +66,13 @@
     },
     "pyinfra": {
       "score": 4,
-      "rationale": "Every part is an operation, including apt.sources_file, server.user with `groups`, docker.compose and docker.image; there is no server.shell. The seams are `apt.update` gated by `_if=docker_repo.did_change`, a `DockerContainer` fact read to decide whether docker.compose runs, and an explicit `docker.image(present=False)` step in v2. Order is by position. It sits at the low end of 4."
+      "rationale": "The key file, the deb822 source, the packages, both services, the deploy user with the docker group, the project directory and the compose file from a template are operations that state an end state; apt.update runs when the source changed, and docker.compose brings the project up when the compose file changed. Two seams are left. The deploy reads the container's state as a fact and uses it to choose between that condition and running always, because docker.compose reports a change on every run (a gap of the tool, by the comment): logic about the run, written by hand. v2 removes the old image with docker.image present=False that names the v1 tag, since the tool keeps no record of what it pulled. The order that matters (key, source, package lists, packages, group membership, compose file, project) is given only by position, as always in pyinfra. No shell command is used."
     }
   },
   "firewall": {
     "tend": {
       "score": 4,
-      "rationale": "The package, one firewall_port per port (for_each, plus the sourced 8443 rule in v2) and the firewall resource are resources; there is no exec, the ssh rule comes before the firewall is turned on through depends_on, and port 80 is closed by dropping it from the set. The two default policies are not attributes of the firewall resource (it accepts any refusal of incoming traffic and leaves outgoing alone), so they are file_line resources on /etc/default/ufw, with a trigger wired by hand so that the firewall reloads when a line changes. That part reaches the live policy through the trigger, not through a resource that compares it."
+      "rationale": "The ports, the package and the enabled firewall are resources, with ssh's rule before enabling expressed by depends_on. v2 closes port 80 by dropping it from the set and adds the private rule as one more resource. The seam is the default policies: the firewall type manages only the refusal of incoming traffic and not the exact policy or the outgoing one, so they are written as regexp-matched lines in /etc/default/ufw, which the firewall names in triggered_by to reload. There is no shell command, but that part edits the tool's file instead of stating a policy, which keeps it from a 5."
     },
     "ansible": {
       "score": 4,
@@ -69,18 +83,32 @@
       "rationale": "Only the ufw package is an operation. Every default, rule and the enable is a server.shell `ufw` command inside a Python `if` on facts read first (`FileContents`, `Command` running `ufw show added` and `ufw status`), because pyinfra has no ufw operation. v2 adds a `REMOVED_RULES` list with a delete loop, and the ssh-before-enable order is by position."
     }
   },
-  "git-deploy": {
+  "fleet-roles": {
     "tend": {
-      "score": 3,
-      "rationale": "Package, user, directory and the unit with its service are resources, and v1 follows the branch with git_repo. The clone is an exec with a `creates` guard because git_repo cannot clone into an existing directory, and in v2 the pinned commit is an exec (`git fetch` and `git checkout --detach`) with an `unless` guard because git_repo only follows branches. The build is an exec too, which the spec requires of every tool, and two `triggers` chain checkout, build and restart. In v2 the checkout and the build, the core of the case, are all shell."
+      "score": 4,
+      "rationale": "The fleet file maps roles to config directories and takes the hosts from hosts.json, and each directory states its part as end state: users, homes, keys, the sudo rule with validate, the motd, a hosts_entry per host, nginx with its site and page, Redis with its config and restarted_by. In v2 web-2 loses nginx and the site only because it leaves the web group, and carol is one more name in a set; no removal is written. Order comes from references and depends_on. The one seam is exec nginx_test: a shell command, nginx -t under unless nginx -t -q, triggered by the site's file, with the service reloaded by it. By the comment it is a gap of the tool: nginx must accept its whole config, and a file's validate sees one file."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Package, group, user, directory, the checkout (ansible.builtin.git, for both the branch and the pinned commit), unit and service are modules, and v2 changes only two variables. The build is one shell task, which the spec requires, guarded by `when: checkout is changed or not revision.stat.exists` with a stat task and a register feeding it. The restart is a hand-wired handler and order is by position."
+      "rationale": "A dynamic inventory turns hosts.json into a group per role, and three plays apply three roles of modules that converge: group, user, authorized_key, copy with validate for the sudo rule, templates, blockinfile for /etc/hosts, apt and services; Redis's restart and nginx's reload are handlers. Two seams are left. Before the reload stands a command task, nginx -t, among the handlers: a shell command and a gap of the tool, whose validate checks one file and which has no module that tests a service's whole config. v2 adds a fourth play, for every host outside web, that uninstalls nginx and deletes the site's two paths with state: absent; as its comment says, nothing in Ansible undoes a role on a host that left its group. Order, that of the two handlers included, is given only by position."
     },
     "pyinfra": {
       "score": 3,
-      "rationale": "Package, group, user, directory, unit and service are operations, and v1 checks out with git.repo. In v2 the clone sits in a Python `if` on a `Directory` fact and the pinned commit is a server.shell (`git fetch`, `git checkout --detach`) guarded by a `GitLocalCommit` fact, because git.repo cannot pin a commit. The build is a server.shell, as the spec requires, guarded by `checkout.did_change() or not revision`, and both daemon_reload and the restart hang on `did_change`. Five of eleven steps are shell or conditions on earlier steps."
+      "rationale": "The inventory reads hosts.json, group data holds the values, and most of the state is operations: group, users with their keys, the motd, a block in /etc/hosts, packages, templates and services; Redis's restart and nginx's reload run under _if on their files. A real share is steps, though. The sudo rule is installed by hand: Python compares a SHA-256 fact of the file, a candidate is uploaded to a temporary path, and server.shell runs visudo and mv, which re-implements the comparison a file operation makes; files.put has no validation, so it is a gap of the tool. nginx -t before the reload is a second server.shell, also for want of a primitive. v2 adds a task file of three present=False operations for hosts outside web, since the tool keeps no record of what it made, and order throughout is given only by position."
+    }
+  },
+  "git-deploy": {
+    "tend": {
+      "score": 4,
+      "rationale": "The package, the user, the checkout as a git_repo resource owned by app (a branch in v1, a commit in v2) and the service with its unit from a template are stated as end state, with order from references; v2 edits the revision and the port. The seam is the build: an exec that runs the spec's command as app, guarded by creates on REVISION, with an undo that deletes the file, and run again through triggered_by when the checkout moves. The shell command is the spec's demand, not a gap of the tool. That the build follows the checkout having changed in this run, rather than a comparison of REVISION with HEAD, is logic about the run and the author's choice, since the spec allows either and exec has unless. The service is restarted by the build and by its own unit."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "Package, group, user, directory, the checkout with the git module run as app (a branch in v1, a commit id in v2), the unit template and the service are modules that converge; v2 edits two variables, and the build and the unit notify the restart handler. The seam is the build: a shell task, which the spec demands, that runs only when the registered result of the checkout says changed or when a stat task before it found no REVISION. So one task exists only to read a fact, and the build hangs on a condition on an earlier step's result. The shell's own creates would cover the missing file but not a moved checkout, so the wiring is mostly a gap of the tool. The order that matters (user, directory, checkout, build, unit, service) is given only by position, as always in Ansible."
+    },
+    "pyinfra": {
+      "score": 3,
+      "rationale": "Package, group, user, directory, the unit template and the service are operations that state an end state, and in v1 the checkout is git.repo on the branch; the daemon-reload and the restart run under _if on the unit and the build. The checkout and the build, which the case is about, are steps with hand-written guards. The build is a server.shell (the spec's demand) that runs if the checkout changed in this run or a File fact found no REVISION. In v2 git.repo is put under a Python if on a Directory fact and only clones, and the commit is checked out by a second server.shell, git fetch and git checkout --detach, guarded by a fact of the local commit. By the comment git.repo cannot check out a commit, so this is a gap of the tool, but it means that pinning a commit turns a stated checkout into guarded commands. Order is given only by position, as always in pyinfra."
     }
   },
   "line-edits": {
@@ -114,29 +142,29 @@
   "nginx-site": {
     "tend": {
       "score": 4,
-      "rationale": "Package, document root, static files, vhost, symlink and service are resources, and robots.txt is deleted in v2 by leaving the for_each set. One exec bundles `rm -f` of the default site, `nginx -t` and `systemctl reload nginx`, with an `unless` guard and triggers on the vhost and the symlink. The delete and the reload stand in for primitives tend has (`purge_unmanaged`, `trigger_action = \"reload\"`) that the author did not use, because tend fires no trigger in the run that creates the service; testing the whole config has no primitive. It sits at the low end of 4."
+      "rationale": "The package, the document root, the static files from a set, the vhost from a template, its symlink, the default site's symlink declared absent (an end state the spec names for both versions, not the removal of something the config made) and the service are stated as end state, with order from references and depends_on. v2 drops robots.txt by taking it out of the set; no removal is written. The one seam is exec nginx_test: a shell command, nginx -t under unless nginx -t -q, triggered by the vhost and both symlinks, with the service reloaded by it. By the comment it is a gap of the tool: nginx must accept its whole config, of which the vhost is a part, and a file's validate sees one file."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Package, directory, files, vhost, link, the absent default site and the service are modules. The seams are a `command: nginx -t` in the handler chain (Ansible has no module that tests the whole config), the hand-wired `notify` on three tasks, and an explicit `state: absent` task for robots.txt in v2. Order is by position."
+      "rationale": "Package, directory, the static files in a loop, the vhost template, its link, the default site's link as absent (an end state the spec names for both versions) and the service are modules that converge; the three config tasks notify the reload. Two seams are left. Before the reload stands a command task, nginx -t, among the handlers: a shell command and a gap of the tool, whose validate checks one file and not the whole config with its links. v2 removes robots.txt with a task of its own, state: absent, beside the loop the file was taken from; copy keeps no record of what it copied. The order of the tasks and of the two handlers matters and is given only by position."
     },
     "pyinfra": {
       "score": 4,
-      "rationale": "Package, directory, files, vhost, link, the absent default link and the service are operations. The seams are a server.shell `nginx -t` (pyinfra has no validation primitive) and a reload, both gated by `any_changed(vhost, vhost_link, default_link)`, and an explicit `files.file(present=False)` step for robots.txt in v2. Order is by position."
+      "rationale": "Package, directory, the static files in a loop, the vhost template, its link, the default site's link with present=False (an end state the spec names for both versions) and the service are operations that state an end state; the reload runs under _if on the three config operations. Two seams are left. Before the reload stands server.shell with nginx -t under the same condition: a shell command and a gap of the tool, which has no validation for a file and no operation that tests a service's config. v2 removes robots.txt with an operation of its own, present=False; files.put keeps no record of what it uploaded. The order that matters is given only by position, as always in pyinfra."
     }
   },
   "postgres": {
     "tend": {
-      "score": 3,
-      "rationale": "The package, the drop-in, the pg_hba rule (a file_line whose regexp replaces the old rule in v2, so there is no removal step) and the service with a reload trigger are resources ordered by depends_on. The rest is three execs with hand-written guards: `systemctl restart postgresql` unless the pid file is newer than the drop-in, a psql script that creates the role and sets its password unless a login with that password succeeds, and `createdb` unless a pg_database query finds the database (a for_each over two databases in v2). The role and the databases stand in for something tend lacks, as it has no PostgreSQL resources; the restart stands in for a trigger the service cannot take, since a service has one trigger action and it is used for the reload. That is about a third of the spec, and most of what the case is about."
+      "score": 5,
+      "rationale": "Everything is stated as end state: the package, the drop-in, the application's pg_hba rule as a file_line with a pattern that finds it, the service with restarted_by on the drop-in and reloaded_by on the rule, the role with its password from the environment, and the databases owned by the role. Order comes from references and depends_on. v2 only edits values: the rule's network changes in the one declaration, which replaces the old line, so no removal is written, and analytics is one more name in a set. There is no shell command and no condition on the run."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Package, drop-in, pg_hba rule, service, role and databases are all modules (postgresql_pg_hba, postgresql_user, postgresql_db), with no shell command. The seams are two hand-wired handlers, restart and reload, and an explicit `state: absent` postgresql_pg_hba task for the old rule in v2. Order is by position."
+      "rationale": "Every part is a module that converges: apt, copy for the drop-in, postgresql_pg_hba for the rule, service, postgresql_user with the password from the environment under no_log, and postgresql_db in a loop; the drop-in notifies a restart handler and the rule a reload handler. The seam is v2's change of the rule: the new network is an edit of the task, but the old rule needs a second postgresql_pg_hba task with state: absent, so the config carries a piece of its history. The order that matters (package, files, service, role, databases) is given only by position, as always in Ansible. There is no shell command."
     },
     "pyinfra": {
       "score": 4,
-      "rationale": "Package, drop-in, pg_hba line, service, role and databases are all operations (files.line, postgres.role, postgres.database), with no server.shell. The seams are the restart and the reload gated by `did_change` and `any_changed`, and an explicit `files.line(present=False)` step for the old rule in v2. Order is by position."
+      "rationale": "The package, the drop-in from a template, the pg_hba rule as files.line, the service, the role with its password from the environment and the databases are operations that state an end state; the restart runs under _if on the drop-in and the reload under _if on the rule. The seam is v2's change of the rule: the old line is deleted by a files.line of its own with present=False, next to the one that adds the new line, so the config carries a piece of its history. The order that matters (package, files, service, role, databases) is given only by position, as always in pyinfra. There is no shell command; that the role's password is set on every run is a gap of the tool but not a step written in the config."
     }
   },
   "swap-sysctl": {
@@ -155,12 +183,12 @@
   },
   "users-ssh": {
     "tend": {
-      "score": 4,
-      "rationale": "The group, the users, their home and .ssh directories, the authorized_keys files and both validated config files (file with `validate`) are resources over one map of admins, ordered by references; bob's account, group and home go by deleting his entry from the map. The sshd reload is one exec, `systemctl reload ssh` with an `unless` comparing sshd's pid file with the drop-in and a trigger on the drop-in. A building block exists (systemd_service with `trigger_action = \"reload\"`); the config's comment says it would not reload on the first apply, which the spec requires, and the spec also wants the ssh units left unmanaged."
+      "score": 5,
+      "rationale": "Everything is stated as end state: the admins group, and from one map of admins and their keys the users, homes, .ssh directories and authorized_keys files, the sudo rule and the sshd drop-in each with a validate command, and the ssh service with reloaded_by on the drop-in. Order comes from references between the resources. v2 offboards bob by deleting his entry from the map, which removes account, group and home, and adds carol and alice's second key as values; no removal is written. There is no shell command and no condition on the run; the two validate commands are arguments of the file resource, the tool's own mechanism."
     },
     "ansible": {
       "score": 4,
-      "rationale": "Group, users, authorized_key with `exclusive`, and both config files with `validate:` are modules, with no shell command. The seams are the hand-wired reload handler and v2's `former_admins` list with a `state: absent` user task for bob. Group before users is ordered by position."
+      "rationale": "Every part is a module that converges: group, user in a loop over the admins, authorized_key with exclusive so that the file holds exactly the listed keys, and copy with validate for the sudo rule and the sshd drop-in, which notifies a reload handler. The seam is the removal of bob: v2 adds a second list, former_admins, and a user task with state: absent and remove: true, so the result of v2 depends on that task being there. It is a gap of the tool, which keeps no record of the accounts it made. The order that matters (the group before its members, the accounts before their keys) is given only by position, as always in Ansible. There is no shell command and no condition on an earlier step."
     },
     "pyinfra": {
       "score": 3,

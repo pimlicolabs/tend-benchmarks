@@ -1,13 +1,15 @@
-# The system timezone, exactly UTC: tend's timezone resource would write
-# Etc/UTC, the zone that UTC is an alias of on Ubuntu. timedatectl sets the
-# /etc/localtime link and tells systemd-timedated; Ubuntu also keeps the
-# zone's name in /etc/timezone, which timedatectl leaves alone.
+# The system timezone, exactly UTC: the timezone resource would write Etc/UTC,
+# the zone that UTC is an alias of on Ubuntu. timedatectl sets the
+# /etc/localtime link and tells systemd-timedated, which a symlink resource
+# would leave with the old zone; Ubuntu also keeps the zone's name in
+# /etc/timezone, which timedatectl leaves alone.
 
 locals {
   timezone = "UTC"
 }
 
-# Never undone: when the zone changes, the replaced resource must not reset it.
+# Nothing to undo: when it leaves the config, the zone stays as it is, as with
+# the timezone resource.
 exec "timezone" {
   command      = "timedatectl set-timezone ${local.timezone}"
   unless       = "test \"$(timedatectl show -p Timezone --value)\" = ${local.timezone}"

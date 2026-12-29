@@ -62,8 +62,8 @@ default_link = files.link(
 
 config_changed = any_changed(vhost, vhost_link, default_link)
 
-# systemctl reload does not test the config (nginx logs the error and keeps
-# the old one), so a broken config must fail the run here, before the reload.
+# A broken config fails the run here, with nginx's own error, and nginx is
+# never asked to reload it.
 server.shell(
     name="Test the nginx config",
     commands=["nginx -t"],

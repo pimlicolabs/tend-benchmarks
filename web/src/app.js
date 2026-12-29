@@ -302,6 +302,13 @@ function codeSection(c) {
   </div></section>`;
 }
 
+// A fleet case with roles: its hosts, and what the edit does to them.
+function fleetLine(f) {
+  const role = Object.fromEntries(f.v2.map(h => [h.name, h.role]));
+  const moved = f.v1.filter(h => role[h.name] !== h.role).map(h => `${h.name} becomes ${role[h.name]}`);
+  return `Runs on ${f.v1.length} hosts, which each tool reads from the same hosts.json: ${f.v1.map(h => `${h.name} (${h.role})`).join(', ')}. Every step is one command of the tool for all of them, checked on each host.${moved.length ? ` In v2 ${moved.join(', ')}.` : ''}`;
+}
+
 function caseView(id) {
   const c = D.cases.find(x => x.id === id);
   if (!c) return `<section class="band"><div class="wrap"><h1>No case “${esc(id)}”</h1></div></section>`;
@@ -311,7 +318,7 @@ function caseView(id) {
     if (TOOLS.every(t => vals[t] == null)) return '';
     const spread = TOOLS.map(t => { const r = res(c.id, t); const v = r && r.steps[s]; return v && v.n > 1 ? `${NAME[t]} ${secs(v.min)}–${secs(v.max)}` : ''; }).filter(Boolean).join(' · ');
     const ex = TOOLS.map(t => { const r = res(c.id, t); const v = r && r.steps[s]; return v && v.excluded ? `${NAME[t]} ${v.excluded}` : ''; }).filter(Boolean).join(', ');
-    return `<div class="step"><h3>${esc(STEP[s][0])}</h3><p>${esc(STEP[s][1])}${spread ? ` · range ${esc(spread)}` : ''}${ex ? ` · left out (wrong result): ${esc(ex)}` : ''}</p>${bars(vals, secs)}</div>`;
+    return `<div class="step"><h3>${esc(STEP[s][0])}</h3><p>${esc(STEP[s][1])}${c.fleet ? ` · all ${c.fleet.v1.length} hosts in one command` : ''}${spread ? ` · range ${esc(spread)}` : ''}${ex ? ` · left out (wrong result): ${esc(ex)}` : ''}</p>${bars(vals, secs)}</div>`;
   }).join('');
 
   const propsRows = Object.keys(PROP).filter(p => TOOLS.some(t => res(c.id, t) && res(c.id, t).props[p] != null))
@@ -348,6 +355,7 @@ function caseView(id) {
     <p class="lead" style="margin-top:12px">${esc(c.summary || '')}</p>
     <div class="tags">${(c.tags || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>
     ${c.fleet_of ? `<p class="lead" style="margin-top:12px">Runs the <a href="#case-${esc(c.fleet_of)}">${esc(c.fleet_of)}</a> implementations against 3 hosts at once.</p>` : ''}
+    ${c.fleet ? `<p class="lead" style="margin-top:12px">${esc(fleetLine(c.fleet))}</p>` : ''}
   </div></section>
   <section class="band"><div class="wrap two">
     <div><h2>Time per step</h2><div class="legend" style="margin:10px 0 16px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]}</span>`).join('')}</div><div class="steps">${steps || '<p class="note">No timings in this run.</p>'}</div></div>

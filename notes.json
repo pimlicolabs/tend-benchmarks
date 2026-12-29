@@ -1,50 +1,185 @@
 {
-  "baseline": {
+  "app-instances": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "A time zone written as named. tend's timezone resource counts an alias as the zone it links to and writes that: on Ubuntu zone = \"UTC\" gives /etc/localtime -> Etc/UTC and \"Etc/UTC\" in /etc/timezone, where the spec's v2 asks for exactly UTC.",
-          "workaround": "v1's Europe/Berlin is a timezone resource. v2 replaces it with what the config used before the resource existed: exec `timedatectl set-timezone UTC`, guarded by `timedatectl show -p Timezone --value` and irreversible, plus a file resource for /etc/timezone. That is one exec in v2, which the shell-escape count, taken from v1, does not show."
-        },
-        {
-          "missing": "Triggers in the run that creates a resource: a systemd_service that a run starts managing fires no trigger in that run, even when a package started the unit before its config was written (pkg/engine/plan.go: 'A resource that is itself being created or replaced starts fresh and needs no trigger'). Still so on main at 4cfb9b7.",
-          "workaround": "None. The idiomatic `systemd_service \"journald\" { triggers = [file.journald] }` is kept, so journald is not restarted on the first deploy and apply_v1 and drift_fixed fail that one check."
-        },
-        {
-          "missing": "systemd_service support for static units (no [Install] section). tend reads UnitFileState=static as not enabled. With the default enabled = true it runs `systemctl enable systemd-journald` (exit 0, state stays static), so the plan never converges.",
-          "workaround": "`enabled = false` on systemd_service.journald, with a comment saying it is a static unit. It is a no-op: tend never calls disable, because the unit already reads as not enabled."
-        }
-      ],
+      "gaps": [],
       "limitations": [
-        "apply_v1 is false. verify's only failing check is 'systemd-journald restarted after 50-bench.conf was written'. tend's engine fires no trigger when the triggered resource is being created, even when that means adopting systemd-journald, which is already running (see gaps). Everything else in v1 passes. Correct tend code cannot make this true at commit 99946e6. It should become true once tend restarts an adopted running unit whose triggers changed in the same apply.",
-        "drift_fixed is false for the same reason, not because of the drift. tend detected both edits (timezone and motd) and repaired them, and every drift-related check passes. The one failing check is the journald restart missing since v1, which the drift repair rightly does not redo (the spec says the drop-in is untouched and journald need not restart)."
+        "The plan of the change shows the new line of the unit only as a new unit_sha256 for each service, not as text: tend prints a text diff for a file, but not for a systemd_service's unit_file. The apply is not affected."
       ],
       "spec_changes": [],
-      "notes": "The timezone resource, new in tend main, replaces v1's timedatectl exec and the file resource for /etc/timezone. v2 has to go back to them because the resource cannot write UTC as the spec spells it (see the gap), which makes the edit larger than it was. In v2 tend first removes the timezone resource, which restores the image's zone, and then sets UTC. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (9), apply_v1 28.0 s (9), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.1 s (2), apply_v2 20.7 s (9), noop_v2 0.9 s (0). Static: 35 lines, 6 resources, 0 exec, 26 lines changed for v2.",
+      "notes": "An instance is a module, modules/instance, with three typed variables: name, port and message. It holds a user, a directory, the page, the env file and a systemd_service whose unit is one template next to it. instances.hcl calls it once, with for_each over a map of the instances. /etc/instances belongs to no instance: the config declares it, and the call's depends_on puts every instance after it.\n\nThe service is restarted by its env file (restarted_by = file.env) and by its own unit file, which tend does by itself. The page is only in depends_on: it is there before the service starts, and a new page restarts nothing.\n\nv2 is two edits: the map in instances.hcl (beta taken out, gamma changed, delta added) and the line Restart=always in the template. Nothing is written to remove beta: a key that leaves for_each takes its copy of the module off the host, the service first and the user last. The svc- groups are not declared: tend's user makes the group of its name and deletes it with the user.\n\nSeen in the journal during the change: alpha and gamma restarted once each, although gamma's unit and env file both changed; beta stopped once.\n\nAlso tested beyond the scenario, on tend 18e28fc: a new message alone restarts nothing; a new port for one instance restarts only that one; v2 back to v1 and v2 again; beta removed with a stray file in /srv/beta and its service killed and failed; on v2, a unit edited by hand, a disabled service, a page with another owner and a stopped service, all repaired by one apply; a reboot; an empty config, which removes everything.\n\nDev-droplet scenario against tend main 18e28fc, on the final code, seconds (changes): check_fresh 1.7 s (16), apply_v1 4.9 s (16), noop_v1 1.1 s (0), check_clean 1.1 s (0), drift_check 1.1 s (2), drift_fix 1.6 s (2), apply_v2 5.0 s (14), noop_v2 1.1 s (0). Static: 68 lines (57 HCL, 11 template), 6 resources, 0 execs, 5 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
-        "apply_v1": false,
+        "check_fresh": true,
+        "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
-        "drift_fixed": false,
+        "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
-        "The first version for tend main kept the timedatectl exec in v1 because of v2's UTC. Changed: v1's zone is not an alias, so it uses the timezone resource, as someone writing v1 alone would."
+        "Nothing to fix; the code is as the author left it. The reuse is real: everything the spec lists under 'An instance' is in modules/instance, once, and the config calls it once with for_each over a map, which is the form tend's guide gives for copies. The module takes the three values of the spec and nothing else.",
+        "v2 is the edit a person would make: the map and one line of the template. That beta needs no removal step is tend's own behaviour, not a shortcut of this config: verify v2 finds nothing of it left.",
+        "Shorter than the other two for reasons of the tool, not of golfing: tend's user makes the group of its name, and root:root with 0644 or 0755 are its defaults for files and directories. The other tend implementations leave these out too.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once, stops beta once and starts delta once; the drift repair starts alpha and touches nothing else; the no-op applies restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, each on a host in the v1 state: gamma's page made immutable (v2 fails there, gamma keeps running as before), a plain file at /srv/delta (tend refuses while it plans and changes nothing), gamma's unit file made immutable (the env file is new, the restart is not reached). After each, v2 without the obstacle passes verify. v2 with beta's service killed and failed passes too.",
+        "A restart is still owed after a failed run. With a step that fails between gamma's new env file and its restart, in a scratch copy, the next plan says 'restart, triggered by ... (due since the apply of ...)' and the apply restarts it. Ansible needs force_handlers for this, and pyinfra loses it.",
+        "The recorded limitation is right: the plan of v2 shows Restart=always only as a new unit_sha256."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
         "check_fresh": true,
-        "apply_v1": false,
+        "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
-        "drift_fixed": false,
+        "drift_fixed": true,
         "apply_v2": true,
         "idempotent_v2": true
+      }
+    },
+    "ansible": {
+      "attempts": 2,
+      "gaps": [
+        {
+          "missing": "Ansible does not remove an instance that leaves the list: it keeps no state of what an earlier run created.",
+          "workaround": "v2 adds a list former_instances and a second task file in the role, tasks/remove.yml, included once per name in that list. It stops and disables the service, deletes the unit, the env file and the directory, and deletes the user. The name stays in the list until every host has had the run. No escape hatch was needed."
+        },
+        {
+          "missing": "A way to say 'stopped and disabled, if it exists' for a service. systemd_service fails with 'Could not find the requested service' when the unit is not there, so a second run of the removal would fail.",
+          "workaround": "A stat of the unit file before it, and a when: on its result."
+        },
+        {
+          "missing": "A notified handler is not owed after a failed run. When the run fails at a later instance, the handlers of the earlier ones are skipped, and the next run finds their files in place and does not notify again.",
+          "workaround": "force_handlers: true on the play. The handlers that were notified then run although a later instance failed. A run whose connection is lost or that is killed still loses them."
+        }
+      ],
+      "limitations": [
+        "check_fresh is false because of a structural limit of check mode. On a fresh host --check previews alpha's group, user, directory, page, env file and unit with their diffs, then fails at 'Start and enable instance-alpha' with 'Could not find the requested service instance-alpha': check mode did not write the unit. beta and gamma are not reached. Making it pass would take ignore_errors: \"{{ ansible_check_mode }}\" on the service task and on the handler, or when: not ansible_check_mode, which would also hide the stopped service from the drift check. The other Ansible implementations here do not carry such guards. This is the case that AUTHORING.md describes. force_handlers makes the recap say failed=2: the notified restart of alpha fails for the same reason.",
+        "The preview of v2 on a host in the v1 state fails as well, for the same reason: --check shows beta's removal and the changes of alpha and gamma, then stops at 'Start and enable instance-delta', whose unit check mode did not write. The scenario does not run this step.",
+        "Outside the spec: when beta's service had failed before v2, everything of beta is deleted, but systemd lists instance-beta.service as 'not-found failed' until systemctl reset-failed or a reboot. systemd_service has no reset-failed, so it would take a command task."
+      ],
+      "spec_changes": [],
+      "notes": "The instance is a role, roles/instance, next to the playbook: tasks, handler and unit template. The playbook holds the list of instances and the shared directory, and includes the role once per item (include_role with a loop). A role, not an included task file, because the instance has a template and a handler of its own, and a role keeps all of it in one directory with fixed places. An included task file would leave both in the playbook. A list and a loop, not three entries under roles:, because the instances differ only in values.\n\nThe role takes instance_name, instance_port and instance_message. The loop variable is instance, not item: a loop inside the role would shadow item.\n\nThe handler's name holds the instance's name. A play runs only the last loaded of several handlers with one name, and the role is loaded once per instance. Tried on the droplet with a fixed name and a changed unit: all three unit files were written and only delta was restarted. Ansible's documentation advises against variables in handler names, because a play can fail when the variable is not known; here include_role always passes it.\n\nv2 edits three entries of the list, adds one line to the template, and adds the removal: former_instances, a second include_role with tasks_from: remove, roles/instance/tasks/remove.yml and a 'Reload systemd' handler. userdel deletes the user's own group with it, so there is no task for the group.\n\nThe first version passed the scenario. The second added force_handlers, after a test in which v2 failed at delta: the next, successful v2 left alpha and gamma running the old configuration (gamma on port 8083) and reported them as ok. With force_handlers the same sequence ends in a passing verify.\n\nAlso tested: one new port and one new page in v1 (only the instance with the new port restarts, the others keep their process), beta's user, directory and env file put back without its unit (v2 removes them), and a reboot (verify passes, the check reports nothing). ansible-lint passes with its production profile.\n\nA new instance is started by the service task and then restarted by its handler, in the same run, as in the other Ansible implementations with a unit.\n\nDev-droplet scenario on the final code, run from outside the droplet's datacentre, seconds (changes): check_fresh 9.9 (7, fails), apply_v1 29.0 (25), noop_v1 21.2 (0), check_clean 20.3 (0), drift_check 23.1 (2), drift_fix 22.8 (2), apply_v2 32.9 (17), noop_v2 25.6 (0). Each instance costs seven tasks one after the other, so the time grows with the number of instances. Static: 97 lines (86 code, 11 template), 9 steps in v1, 0 escape hatches, 46 lines changed for v2, 2 removal steps.",
+      "implementer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Nothing to fix; the code is as the author left it. The reuse is real: the role holds everything the spec lists under 'An instance', with its template and its handler, and the playbook includes it once per item of a list. The role's three variables are the spec's three values. It uses FQCNs, explicit owners and modes, and no shell.",
+        "force_handlers: true stays, although no other Ansible implementation here has it. It is an ordinary keyword for this weakness, it is one line, and it makes nothing easier: no property of the scenario depends on it. With one role included several times, a failure at a later instance would otherwise lose the restarts of the earlier ones.",
+        "The handler with a variable in its name is right here: handlers with one name replace each other, and the role is loaded once per instance.",
+        "v2 is the edit a person would make: the list, one line of the template, and a removal in the role, called for the names in former_instances. The stat before the stop is needed, because systemd_service fails for a unit that is not there; a second run of the removal has none. In exchange v1 is not padded with a state value that would always be present.",
+        "check_fresh is false, a structural limit of check mode that AUTHORING.md allows; I got the same error on a fresh host. The run then says failed=2, because force_handlers also runs alpha's handler, which fails for the same missing unit.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once. A new instance is started and then restarted by its handler in the same run, as in the other Ansible implementations with a unit. The drift repair starts alpha only; the no-op runs restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, from the v1 state: gamma's page made immutable and then a plain file at /srv/delta, and, from v1 again, gamma's unit file made immutable. v2 fails at each, and v2 without them passes verify. alpha has its restart already at the end of the first failed run."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "pyinfra": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "No state: pyinfra keeps no record of what a run created, so an instance that leaves the config stays on the host, and a function that creates one cannot be run backwards.",
+          "workaround": "v2 has a second function, remove_instance(name), beside instance(): six operations that stop and disable the service, delete the unit, reload systemd, delete the env file, /srv/<name> and the user. It has to be kept in step with instance() by hand, and the call remove_instance(\"beta\") stays until every host has had it."
+        }
+      ],
+      "limitations": [
+        "A restart is not owed after a failed run: _if looks at what this run changed. When a run fails between an instance's files and its restart, the next run reports 0 changes and the service keeps its old values. pyinfra has no counterpart of Ansible's force_handlers, and the config does not work around it. The window is short here, because each instance is restarted right after its own files.",
+        "Outside the spec: when beta's service had failed before v2, everything of beta is deleted, but systemd lists instance-beta.service as 'not-found failed' until systemctl reset-failed or a reboot. systemd.service has no reset-failed, so it would take a server.shell."
+      ],
+      "spec_changes": [],
+      "notes": "Every property of the full --reset scenario is true, clean_check_empty included, on the first run. Steps: check_fresh 9.7s, 22 changes; apply_v1 22.1s, 25; noop_v1 9.9s, 0; check_clean 9.3s, 0; drift_check 9.6s, 2 (alpha's service, gamma's page); drift_fix 10.4s, 2; apply_v2 22.1s, 20; noop_v2 10.5s, 0. The tool ran on the authoring machine, not on a controller in the same datacentre, so these times are not comparable with a run's.\n\n- **Unit of reuse:** a plain Python function, instance(name, port, message), in deploy.py, called once per instance; the unit is one template. An @deploy function is pyinfra's way to package operations for other projects: it puts a prefix before the operations' names, and lets a call take global arguments (_sudo, _if) and data defaults. Nothing here uses those, and its wrapper takes name= as the operation's own name, so instance(name=\"alpha\") would lose the argument. Three calls instead of a loop over a dict: a call is one line and reads like one of pyinfra's own operations.\n- **The edit:** 38 lines changed. Restart=always is one line in the template, gamma one changed call, delta one new call, beta one deleted call; gamma counts as two lines and the other 33 are remove_instance() and its call.\n- **Restarts, from the journal:** v2 restarted alpha once and gamma once, for its env file and its unit together. The drift repair started alpha and touched neither beta nor gamma. The no-op applies restarted nothing.\n- **Group:** declared on its own, as the spec lists it. On removal there is no operation for it, because Ubuntu's userdel deletes the user's own group.\n- **Dry run:** the restarts have an _if, so pyinfra lists them as conditional and the harness does not count them. A preview of v2 on a v1 host lists 16 changes, beta's removal among them, and 4 conditional ones.\n- **Lost restart (tool property):** the restart depends on what this run changed. Tested with a run made to fail between gamma's new env file and its restart: the next run reported 0 changes, and gamma kept serving on the old port.\n- **Also tested:** v2 on a fresh host (25 changes, verify v2 passes, a dry run then reports 0).\n- **Template variable:** the template's variable is `instance`, not `name`, because name= is the operation's own argument.\n- **Static:** v1 86 lines (75 code, 11 template), 9 operations; v2 120 lines (108 code, 12 template), 15 operations, 4 of them removals; no escape hatches.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Nothing to fix; the code is as the author left it. The reuse is real: instance(name, port, message) holds everything the spec lists under 'An instance', and each instance is one call. A plain function is what a pyinfra user writes for this; @deploy is for operations that are packaged for others, and it takes name= for itself (checked in 3.11.3's source).",
+        "v2 is the edit a person would make: the calls, one line of the template, and remove_instance(). A present= argument on instance() would not be shorter, since a removal runs in the other order, and v1 would have carried it for nothing.",
+        "The operations are the ones the other pyinfra implementations use for a system user, a unit and a conditional restart, with explicit owners and modes and no server.shell. Three calls instead of a loop is a free choice of the spec and costs no lines.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once, starts delta once and stops beta once; the drift repair starts alpha only; the no-op runs restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, from the v1 state: gamma's page made immutable and then a plain file at /srv/delta, and, from v1 again, gamma's unit file made immutable. v2 fails at each, and v2 without them passes verify.",
+        "Notes corrected: the lost restart was only in the notes; it is now a limitation, as Ansible's entry records the same weakness as a gap. clean_check_empty was missing from the author's summary; the author's log has it true."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    }
+  },
+  "baseline": {
+    "tend": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "A time zone written as named. tend's timezone resource counts an alias as the zone it links to and writes that: on Ubuntu, changing Europe/Berlin to zone = \"UTC\" gives /etc/localtime -> /usr/share/zoneinfo/Etc/UTC and Etc/UTC in /etc/timezone, and timedatectl prints Etc/UTC, where the spec's v2 asks for exactly UTC. Tried on a droplet with tend 18e28fc.",
+          "workaround": "v1's Europe/Berlin is a timezone resource. v2 replaces it with exec `timedatectl set-timezone UTC`, guarded by `timedatectl show -p Timezone --value` and irreversible, plus a file resource for /etc/timezone. This exec is in v2 only, so the shell-escape count, taken from v1, does not show it."
+        }
+      ],
+      "limitations": [],
+      "spec_changes": [],
+      "notes": "Changed for tend 18e28fc: journald is a systemd_service with restarted_by = file.journald. Before, it was an exec with a guard that compared journald's start time with the drop-in's modification time, because tend ran no trigger in the run that started to manage a service. Since tendctl #59 a service that already runs gets its trigger action in that same run, so the first deploy restarts journald too. That gap is closed, and v1 has no exec any more.\n\nenabled = false is needed: systemd-journald has no [Install] section, and tend fails the plan of a service that is to start at boot but has nothing to enable (#80).\n\nv1 sets the zone with the timezone resource, which also keeps /etc/timezone right. v2 cannot use it, because it would write Etc/UTC where the spec asks for exactly UTC (see the gap), so v2 has the timedatectl exec and a file resource for /etc/timezone, which makes the edit larger. A cost of that workaround outside the spec: tend adopts /etc/timezone, so going back from v2 to v1 fails the plan until a removed block says what happens to that file. A symlink resource for /etc/localtime was tried instead of the exec, with tend main 195d639, and rejected: it tells systemd-timedated nothing, so timedatectl keeps printing the old zone until the daemon exits, 30 s after its last request.\n\niotop only leaves the package set, and tend uninstalls it because it installed it. The packages of v1 go in one apt-get install.\n\nTried on a droplet beyond the scenario: after a reboot the plan shows no changes and verify passes; a host with another version of the drop-in and no tend state gets the restart on the first apply; changing v2's zone to Europe/Paris sets it once, and the next plan shows no changes.\n\nThe implementation as it was for 195d639 also passes every check on 18e28fc, with the same number of changes in each step.\n\nDev-droplet scenario of the final code against tend 18e28fc, seconds (changes): check_fresh 1.5 s (9), apply_v1 10.8 s (9), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.0 s (2), drift_fix 1.4 s (2), apply_v2 22.3 s (9), noop_v2 1.0 s (0). Static: 35 lines, 6 resources, 0 execs in v1 and 1 in v2, 26 lines changed for v2.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The restart of journald is now an argument of its service, where Ansible has a handler and pyinfra a conditional restart. enabled = false is needed and true: the unit has no [Install] section.",
+        "Tested: an apply that stops between the drop-in and the restart. With journald made to refuse a restart, the apply wrote the new file and failed. The next plan showed the restart as due since that apply, the next apply made it, and the plan after it was empty. The guard of the old exec did the same.",
+        "v2's timedatectl exec stays, as in the last review: the timezone resource writes Etc/UTC for UTC, which the spec refuses. Its comments are true.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -129,18 +264,35 @@
       "attempts": 1,
       "gaps": [
         {
-          "missing": "Extracting one file of an archive. tend's archive resource extracts every entry of the tarball into a directory; it has no member filter, and the spec wants the binary alone in /usr/local/bin, as a regular file (LICENSE and NOTICE may not land there, and a symlink into an extracted tree is not accepted).",
-          "workaround": "As before the resource existed: a download resource with sha256, then exec \"node_exporter_binary\" running `tar -xzf` on the one member, triggered by the download, with a guard on the binary's owner and mode and `undo = rm -f`. Where a symlink will do, download + archive + symlink need no exec."
+          "missing": "Extracting one file of an archive. tend's archive resource extracts every entry of the tarball into a directory; it has no member filter, and the spec wants the binary alone in /usr/local/bin, as a regular file. Tried with tend main 18e28fc: extracted there with strip_components = 1, it leaves LICENSE and NOTICE beside the binary.",
+          "workaround": "A download resource with sha256, then exec \"node_exporter_binary\" running `tar -xzf` on the one member, with a guard on the binary's owner, mode and version and `undo = rm -f`. Where a symlink will do, or where the unit may run the binary from the extracted directory, download + archive need no exec."
         },
         {
-          "missing": "A way to manage the owner and mode of a file that a command produced. A tend `file` needs its content from the controller.",
-          "workaround": "The exec guard checks owner and mode: `unless = test \"$(stat -c '%U:%G %a' /usr/local/bin/node_exporter)\" = 'root:root 755'`. A `creates` guard cannot see the drift's chmod 0700, so the repair's start would fail with 203/EXEC."
+          "missing": "A way to manage the owner and mode of a file that a command produced, or to copy a file that is already on the host. A tend `file` takes its content from the controller (18e28fc refuses `source`), and without content it is an empty file.",
+          "workaround": "The exec's guard checks them with `stat -c '%U:%G %a'`. A `creates` guard cannot see the drift's chmod 0700, so the repair's start would fail with 203/EXEC."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "tend main adds an archive resource; the config does not use it because the spec wants one member as a regular file (see the gap). Code unchanged from the v0.2.6 version but for a comment saying so. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (5), apply_v1 2.7 s (5), noop_v1 0.9 s (0), check_clean 1.0 s (0), drift_check 0.9 s (2), drift_fix 1.4 s (2), apply_v2 2.4 s (3), noop_v2 0.9 s (0). Static: 50 lines, 5 resources, 1 exec, 8 lines changed for v2.",
+      "notes": "The tarball is a download resource whose path carries the version, so an upgrade fetches and verifies the new one and deletes the old one without a removal step. The binary is one exec: tar extracts the single member over the old file. Its `unless` states what the command must leave: owner root:root, mode 0755 and the pinned version, as `node_exporter --version` prints it. A new version makes the guard fail, so the plan of v2 says that the exec runs its command. The service has the exec in restarted_by.\n\nChanged for tend main 18e28fc. The config for 195d639 was refused: `triggered_by` on a systemd_service is an error now, which asks for reloaded_by or restarted_by. The guard is simpler too. An exec is known by its name in the config, no longer by the text of its guard, so the version stands in the guard itself and no longer comes in through `env`. And the exec needs no `triggered_by` on the download, since the guard already covers a new version.\n\nThe archive resource still does not fit, see the gaps. Extracted under /opt/node_exporter it would need an exec to copy the binary out, since the spec rules out a symlink: one resource more and no exec less.\n\nOne pitfall of the version for 195d639 is gone: the service acts once per apply. The journal shows one restart in apply_v2 and one start in drift_fix, where it was two restarts, and a start and a restart. One is left: the guard does not compare the content, so a binary replaced by hand that reports the same version and has the right owner and mode is not noticed.\n\nAlso tested beyond the scenario: tar failing in the upgrade (the old binary kept running, and the next apply extracted 1.13.1 and passed verify), v2 back to v1, a wrong checksum (the apply fails at the download; the binary, the service and /opt/node_exporter stay as they were), the binary replaced by hand with 1.12.1 (seen and repaired), a reboot, and replacing this config with another one, which deleted the service, binary, tarball, directory and user in one apply.\n\nDev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.6 s (5), apply_v1 2.6 s (5), noop_v1 1.1 s (0), check_clean 1.0 s (0), drift_check 1.1 s (2), drift_fix 1.9 s (2), apply_v2 3.0 s (3), noop_v2 1.1 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 52 lines, 5 resources, 1 exec, 8 lines changed for v2.",
       "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The exec is justified: tend has no resource that takes one file out of an archive, and pyinfra runs the same tar command. Its guard states the owner, the mode and the version; the other two repair owner and mode as well.",
+        "Taking the trigger from the download away is right: the guard names the version, so an upgrade and a failed extraction are both seen without it.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
@@ -149,20 +301,6 @@
         "apply_v2": true,
         "idempotent_v2": true,
         "check_fresh": true
-      },
-      "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
-      ],
-      "equivalent": true,
-      "idiomatic": true,
-      "reviewer_summary": {
-        "check_fresh": true,
-        "apply_v1": true,
-        "idempotent_v1": true,
-        "drift_detected": true,
-        "drift_fixed": true,
-        "apply_v2": true,
-        "idempotent_v2": true
       }
     },
     "ansible": {
@@ -229,7 +367,7 @@
         "None blocking. It uses server.group/server.user (system, ensure_home=False), files.directory, files.download with sha256sum and mode, and one server.shell tar (--strip-components=1 --no-same-owner) with _if=tarball.did_change. files.file enforces root:root 0755 and repairs the chmod drift. files.template writes the unit, a restart op runs with _if=any_changed(binary, unit) and daemon_reload=True, then a start/enable op. v2 adds files.file present=False for the 1.12.1 tarball.",
         "The server.shell escape hatch is justified. I checked the 3.11.3 source. files.unarchive extracts a whole archive into an existing directory, can only be guarded by creates=, and recursively chowns dest. It cannot select a member, because extra_opts go before -f/-C, so a member name there extracts into the cwd. The whole-archive layout would still need a shell to install the binary: files.copy with overwrite=True copies on every run, and files.link would make a symlink, which the spec forbids.",
         "files.download moves the file to dest before the sha256 check. On a mismatch the bad tarball stays at dest and the run fails before extraction, so the binary is untouched (the implementer tested this). This is a tool property that still meets the spec.",
-        "Tool property: extraction is keyed only on the download changing, so a tar failure after a successful download would not be retried. If the binary were deleted by hand, files.file would touch an empty file. Both are outside the spec; tend's trigger shares the first, and Ansible's handler has the analogous weakness for the restart."
+        "Tool property: extraction is keyed only on the download changing, so a tar failure after a successful download would not be retried. If the binary were deleted by hand, files.file would touch an empty file. Both are outside the spec. Ansible's handler has the analogous weakness for the restart; tend tries a failed extraction again."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -251,8 +389,23 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Both jobs are cron_job resources in root's crontab, new in tend main; they were files in /etc/cron.d. The schedule and the command are attributes, so the config no longer carries cron.d's line format. v2 deletes cleanup_tmp.hcl and tend deletes the entry. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (5), apply_v1 1.2 s (5), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (1), drift_fix 1.1 s (1), apply_v2 1.1 s (3), noop_v2 0.9 s (0). Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
+      "notes": "Both jobs are cron_job resources in root's crontab: the schedule and the command are attributes, and tend finds each entry by the comment line it writes above it. v2 deletes cleanup_tmp.hcl and tend deletes the entry; the new backup time is an update in place. The log directory has on_remove = \"forget\", because removing a directory from the config otherwise deletes it with the logs in it. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.4 s (5), apply_v1 1.1 s (5), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 1.0 s (1), drift_fix 1.1 s (1), apply_v2 1.1 s (3: 2 updates, 1 delete), noop_v2 1.0 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
       "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
@@ -261,20 +414,6 @@
         "apply_v2": true,
         "idempotent_v2": true,
         "check_fresh": true
-      },
-      "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
-      ],
-      "equivalent": true,
-      "idiomatic": true,
-      "reviewer_summary": {
-        "check_fresh": true,
-        "apply_v1": true,
-        "idempotent_v1": true,
-        "drift_detected": true,
-        "drift_fixed": true,
-        "apply_v2": true,
-        "idempotent_v2": true
       }
     },
     "ansible": {
@@ -338,31 +477,24 @@
   "docker-compose": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "a compose project / container resource",
-          "workaround": "exec \"whoami_up\": `docker compose -f /opt/whoami/compose.yaml up -d --remove-orphans`, unless `docker compose ... ps -q --status running | grep -q .`, triggers = [file.whoami_compose] so a changed file brings it up again, undo `docker compose ... down`"
-        },
-        {
-          "missing": "a container image resource",
-          "workaround": "exec \"whoami_image\": docker pull <image>, unless `docker image inspect <image>`, undo `docker image rm <image>`. The image tag is part of its guard, so bumping the tag in v2 replaces the resource, and tend deletes the old record (rm v1.10.4) at the end of the run, after compose has moved the container to the new image. The image is removed through state, with no explicit removal step"
-        }
-      ],
+      "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "user.groups, new in tend main, replaces the gpasswd exec: deploy joins docker once the docker-ce package has created the group (depends_on). apt_repository's uri attribute is now called url. The image and the project are still execs: tend has no container resources. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (13), apply_v1 38.4 s (13), noop_v1 1.1 s (0), check_clean 1.2 s (0), drift_check 1.2 s (1), drift_fix 2.6 s (1), apply_v2 4.0 s (3), noop_v2 1.1 s (0). Static: 69 lines, 9 resources, 2 exec, 4 lines changed for v2.",
+      "notes": "The docker provider (provider \"docker\" {}) does the project (docker_compose) and its image (docker_image). There are no escape hatches. compose up would pull the image by itself, but Compose never deletes the image of a container it replaced. With docker_image, a new tag replaces the resource: tend pulls v1.11.0, writes the file, has Compose recreate the container, and deletes v1.10.4 last. So v2 is an edit of the two locals, with no removal step. The template takes docker_image.whoami.name and docker_compose takes file.whoami_compose.path. These references order image, file and project; only the image needs depends_on, on the docker service. On a fresh host, where Docker is not installed, the plan shows all 13 resources as new, and one apply installs Docker and starts the project. docker_compose compares each service's state and config hash with the file, so it sees docker compose down (the case's drift).\n\nFor tend 18e28fc the config is the one written for 195d639: nothing in it had to change. Tried by hand with 18e28fc, all seen and repaired: a container stopped with docker stop, and the image's tag removed from the host. When v2 fails halfway because port 8081 is taken, v1.10.4 stays in tend's state, and the next apply starts the project and deletes that image. After a reboot the app was back, v2 verified and the plan was empty. A changed port alone recreates the container and leaves the image alone, and going back from v2 to v1 works too (tried with v0.4.0). The pitfall that was listed here is fixed: plan --detailed-exitcode right after an apply that pulled the image now says \"No changes\" and exits 0 (tendctl #74; it was 2).\n\ndocker_compose waits one second after compose up and checks that the services still run, which is part of the time of the drift fix and of v2.\n\nDev-droplet scenario against tend 18e28fc, seconds (changes): check_fresh 1.9 s (13), apply_v1 31.4 s (13), noop_v1 1.6 s (0), check_clean 1.6 s (0), drift_check 1.5 s (1), drift_fix 4.3 s (1), apply_v2 6.6 s (3), noop_v2 1.6 s (0). Static: 65 lines (58 config, 7 template), 9 resources, 0 exec, 4 lines changed for v2, 0 explicit removals.",
       "implementer_summary": {
+        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings against the config, and it was not changed. It was checked against spec.md, verify.sh and the other two tools' versions. Order, ownership, the pinned key, recreation on change, and the removal of the old port and image are all covered, and the comments are true for a new reader.",
+        "Upgrade that fails halfway, tested by hand: with host port 8081 taken, v2 failed in compose up and left v1.10.4 on the host, still in tend's state. Once the port was free, the next apply started the project and deleted v1.10.4, and v2 verified with an empty plan after it.",
+        "Other cases outside the scenario, also tested by hand and all correct: a changed port alone (the container is recreated and the image is left alone), docker stop, the image's tag removed from the host, going back from v2 to v1, and a reboot (v2 verified, empty plan)."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -370,6 +502,7 @@
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
@@ -461,13 +594,29 @@
       "gaps": [
         {
           "missing": "ufw's default policies as named: the firewall resource takes any refusal of incoming traffic, REJECT as well as DROP, and leaves the outgoing policy alone.",
-          "workaround": "file_line with for_each on /etc/default/ufw keeps DEFAULT_INPUT_POLICY=\"DROP\" and DEFAULT_OUTPUT_POLICY=\"ACCEPT\", and is a trigger of the firewall, which reloads the saved rules when a line changes. No exec."
+          "workaround": "file_line with for_each on /etc/default/ufw keeps DEFAULT_INPUT_POLICY=\"DROP\" and DEFAULT_OUTPUT_POLICY=\"ACCEPT\", and is in the firewall's triggered_by, which reloads the saved rules when a line changes. No exec."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "firewall and firewall_port, new in tend main, replace the three execs (ufw default, ufw allow, ufw enable). Rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. v2 drops 80 from the set, and tend deletes the rule. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.5 s (7), apply_v1 2.7 s (7), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.7 s (1), apply_v2 2.0 s (2), noop_v2 1.1 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
+      "notes": "firewall and firewall_port manage ufw without an exec: rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. file_line states the two default policies, and a change to them reloads the firewall through triggered_by. v2 drops 80 from the set, and tend deletes the rule, saved and live, while the firewall stays on.\n\nFor tend 18e28fc the config is the one written for 195d639: nothing in it had to change, and nothing that tend has gained since replaces a part of it. The gap is still there (the type maps every incoming policy but ACCEPT to deny, and does not read the outgoing one). The limitation that was listed here is gone: on a host where ufw was on before tend, with both policies set to reject, the first apply now corrects /etc/default/ufw and reloads ufw, because a trigger is owed until it ran (tendctl #59). Tried by hand: the live policies were right after that one apply, and the next plan was empty.\n\nDev-droplet scenario against tend 18e28fc, seconds (changes): check_fresh 1.6 s (7), apply_v1 3.6 s (7), noop_v1 1.5 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.7 s (1), apply_v2 2.0 s (2), noop_v2 1.0 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
       "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "No defect found in the config and nothing changed. The port rules, ssh's among them, are in before ufw is turned on, v2 deletes only the 80/tcp rule on the running firewall, and the comments are true.",
+        "Checked on a droplet beyond the scenario, with tend 18e28fc. Both default policies set to reject by hand on a managed host are repaired in the file and live, through triggered_by. After v2 and a reboot there are no changes and verify passes."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
@@ -476,20 +625,6 @@
         "apply_v2": true,
         "idempotent_v2": true,
         "check_fresh": true
-      },
-      "review": [
-        "The first version for tend main left the incoming policy to the firewall resource, which accepts REJECT where the spec says DROP; Ansible and pyinfra both state DROP. Changed: file_line states both policies."
-      ],
-      "equivalent": true,
-      "idiomatic": true,
-      "reviewer_summary": {
-        "check_fresh": true,
-        "apply_v1": true,
-        "idempotent_v1": true,
-        "drift_detected": true,
-        "drift_fixed": true,
-        "apply_v2": true,
-        "idempotent_v2": true
       }
     },
     "ansible": {
@@ -565,37 +700,36 @@
     },
     "_review_notes": "I changed nothing in cases/firewall. All six directories reach exactly the spec's end state with the same semantics: in every tool, 22/tcp is in place before `ufw --force enable`, v2 changes run in place on the enabled firewall with no reset and no re-add of 22, and the defaults are declared even though they are the shipped values. Nothing extra is installed or written, and validation, reload and secrets do not apply to this case. The summaries above come from the implementers' smoke run (results/20261218-1335-smoke): every property was true for all three tools. I did not re-run the scenarios because no implementation changed.\n\nStatic metrics: tend 34 lines, 3 exec. Ansible 27 lines, 0 escapes. pyinfra 36 lines, 3 server.shell. None of them is padded or golfed.\n\nI used the dev droplet review-firewall for one probe. With ufw uninstalled, pyinfra v1 failed at prepare (its facts run before apt.packages), while tend v1 installed ufw, configured it and passed verify.\n\nspec.md, verify.sh and drift.sh have no bugs, so I left them as they are.\n\nTwo harness observations, outside my edit scope, for the orchestrator:\n1. harness/static.py counts pyinfra removals only through present=False, so pyinfra's v2 `ufw delete` loop shows rm=0 while Ansible's `delete: true` shows rm=1.\n2. tend's change count includes adoptions (7 reported changes on the first deploy, 3 of them adoptions), so its change counts are not comparable one for one with the other tools.\n\nThe droplet tb-dev-review-firewall is destroyed, and no review droplets remain under the tend-bench-dev tag."
   },
-  "git-deploy": {
+  "fleet-roles": {
     "tend": {
       "attempts": 1,
       "gaps": [
         {
-          "missing": "git_repo cannot clone into an existing directory. Its Read fails with \"exists but is not a git checkout\" on the empty /srv/app, and with the path absent the clone needs a parent its user can write. The spec needs an app-owned /srv/app inside root-owned /srv before the clone.",
-          "workaround": "exec \"spoon_clone\" (as app: git clone --branch main URL /srv/app, creates = /srv/app/.git, irreversible) after a directory resource for /srv/app. git_repo then adopts the clone and follows main on every apply. Its lifecycle on_remove = \"forget\" is set because the checkout belongs to the clone exec and directory.app."
-        },
-        {
-          "missing": "git_repo only follows a branch. It has no attribute to pin a commit (or tag) as a detached checkout.",
-          "workaround": "In v2, exec \"spoon_checkout\" (as app: git fetch origin && git checkout --detach <sha>, unless HEAD = <sha>, irreversible) replaces git_repo, and the build triggers on it. Because v1 set on_remove = \"forget\" on git_repo, dropping it leaves the checkout in place. Without that, removing it would RemoveAll /srv/app before the exec runs, and v2 could not converge in one apply."
+          "missing": "No way to test a service's whole config before the service is reloaded: systemd_service has no such argument, and file.validate checks one file, while the site is a snippet that nginx.conf includes. Checked against tend 18e28fc.",
+          "workaround": "exec \"nginx_test\": nginx -t, with unless = \"nginx -t -q\" and triggered_by the site's file. The service has reloaded_by = exec.nginx_test, so a failed test ends the run before the reload."
         }
       ],
-      "limitations": [],
+      "limitations": [
+        "A host that loses the db role and gets it back does not come up in the first apply. tend deletes /etc/redis/redis.conf and removes the package without purging it; the next install does not bring back a config file that was deleted, so the package starts Redis five times without one, systemd refuses more starts for ten seconds, and tend's own start fails with \"systemctl: exit status 1\". An apply 15 seconds later succeeded. No step of this case does it; found in the review with tend 18e28fc."
+      ],
       "spec_changes": [],
-      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. v2 is v1 with port 8001, a spoon_revision local, git_repo swapped for the checkout exec, and the build's trigger changed (20 diff lines). v1 has 7 resources and 2 execs: the clone and the build. The build is an exec by spec definition, using the same creates + undo + triggers pattern as dev_dashboard_deps in dev-playbooks. Every manual step passed first time and so did the one full --reset scenario (check_fresh 1.3s, apply_v1 3.5s, noop 1.7s, drift_fix 2.7s, apply_v2 2.2s, noop_v2 0.9s). Observations verify cannot see: (1) when a systemd_service has its own Update and a fired trigger in one apply, tend acts twice. v2 restarted spoon twice (restart for the changed unit, then the trigger restart); drift_fix did start then restart. The spec says one restart covers both, but verify only checks the timestamps. (2) tend plan shows a changed unit_file only as unit_sha256 old -> new, with no text diff like file resources get. (3) The on_remove = \"forget\" on git_repo in v1 is justified by v1 alone (the checkout is exec.spoon_clone's, inside directory.app), but it is also what makes a one-apply switch from branch to pin possible. Reviewers may want to weigh that. (4) bench static's rm=1 for tend is the v2 checkout exec, counted by the 'exec added in v2' heuristic. The droplet git-deploy-tend was destroyed.\n\nUnchanged for tend main 4cfb9b7, which adds nothing this case could use. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (7), apply_v1 3.5 s (7), noop_v1 1.7 s (0), check_clean 2.2 s (0), drift_check 2.6 s (2), drift_fix 2.9 s (2), apply_v2 2.3 s (4), noop_v2 0.9 s (0). Static: 60 lines, 7 resources, 2 exec, 20 lines changed for v2.",
+      "notes": "fleet.hcl has the groups all, web and db, each with a config directory (base, web, db). The hosts come from hosts.json: a hosts block with for_each over jsondecode(file(...)) by name, where the role is the group. The Redis limit is a value (vars) of the group db.\n\nWhat every host gets is a directory that the group all names, not a module: it is there once per host, and a module cannot read fleet. The entries in /etc/hosts are one hosts_entry with for_each = fleet.hosts, and the page takes the db host's address from fleet.groups.db. tend has no function that insists on exactly one element, so values(fleet.groups.db)[0] fails without a db host and takes the first of several.\n\nauthorized_keys is a file, not an authorized_key: the spec wants the file to hold exactly one line, and authorized_key leaves other lines alone.\n\nv2 adds carol to one set and her key file, changes the group's value, and declares the empty group spare, because a role in hosts.json that no group block declares is an error of the fleet file. Nothing is written to remove nginx: web-2 is no longer in the group web, so tend deletes the package, the site and the directory there.\n\nTried on three dev droplets beyond the scenario:\n1. A broken site on web-1 (v2 state): the apply fails with nginx's own error, nginx keeps its process and serves the page. A second apply fails again. The apply with the fixed site tests and reloads, and the next plan shows no changes.\n2. The journals: in v2 nginx on web-1 is neither reloaded nor restarted, and Redis is restarted once.\n3. A reboot of all three hosts in the v2 state: verify.sh passes and the plan shows no changes.\nOffline, tend validate accepts the same config with four other hosts in hosts.json.\n\nScenario from the review against tend 18e28fc, on the same three dev droplets as the other two tools, seconds (changes over the three hosts): check_fresh 1.5 s (45), apply_v1 14.0 s (45), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 1.0 s (3), drift_fix 1.4 s (3), apply_v2 11.7 s (21), noop_v2 1.0 s (0). The author's had the same change counts. The tool ran on the authoring machine, not on a controller in the same datacentre. Static: v1 145 lines (127 code, 18 template), v2 146, 17 resources, 1 exec, 6 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
         "idempotent_v2": true
       },
       "review": [
-        "Gap: git_repo cannot clone into an existing directory. Its Read fails with 'exists but is not a git checkout', and app cannot create /srv/app inside root-owned /srv. The exec \"spoon_clone\" (creates .git, irreversible) is the right workaround. I confirmed this in pkg/resources/git.go and in the Create wrapper, which re-reads before creating.",
-        "Gap: git_repo only follows a branch and cannot pin a commit. v2 swaps it for exec \"spoon_checkout\" (unless HEAD = pin). v1's lifecycle { on_remove = \"forget\" } on git_repo is what lets v2 drop git_repo without RemoveAll on /srv/app, because tend records git_repo as owned. v1 justifies it on its own, since the clone exec and directory.app own the checkout. tend uses the lifecycle recorded in state, so this works.",
-        "Engine behaviour, not the config: when a systemd_service has its own Update and a trigger fires in the same apply, tend acts twice. I confirmed it in the journal. v2 restarted spoon twice (stop/start at 14:20:10.85 and again at 14:20:10.93): Update restarts for the changed unit, then Trigger restarts again. drift_fix does start then restart. The spec says 'One restart covers both'; verify cannot see this. The config cannot avoid it.",
-        "tend plan shows a changed unit_file only as an old -> new unit_sha256, with no text diff (the implementer noted this).",
-        "Style matches the author's dev-playbooks: `cd ${path} && build`, creates + undo + triggers, as in dev_dashboard_deps. The exec runs in app's home (/srv/app), so the cd is redundant but idiomatic. No padding and no golfing. The checkout is 0644/0755: the agent's umask is 022, inherited by setuid."
+        "No defect found; the code is unchanged. It uses what tend has for this: groups with a config directory each, a hosts block over hosts.json, the group's value in vars, other hosts' addresses from fleet. The nginx test is written as in nginx-site.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host had no nginx left and a running Redis.",
+        "Hand edits finer than the case's drift, on web-1: the mode of deploy's home, a second key, an extra group, the mode of the sudoers file, a line in fleet.conf, a line out of /etc/hosts. tend saw and repaired all six. Ansible and pyinfra repaired five: neither sets the mode of the home, which useradd gives it (the same in users-ssh).",
+        "A broken fleet.conf failed two applies in a row, nginx kept serving, and the fixed file was reloaded. Ansible and pyinfra fail once and report success the second time.",
+        "Equivalent to the other two: same accounts, files, owners and modes, sudoers checked before it is installed, nginx -t before a reload, a restart of Redis only when its config changes."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -603,10 +737,148 @@
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
         "idempotent_v2": true
+      }
+    },
+    "ansible": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "Undoing what a role did on a host that leaves its group. A play for the group web no longer touches web-2, so nginx and the site would stay there and nothing would report it.",
+          "workaround": "v2 adds roles/web/tasks/remove.yml (apt state: absent for nginx, file state: absent for the site's config and directory) and a play for every host outside the group web (all:!web) that imports it with tasks_from."
+        },
+        {
+          "missing": "An inventory plugin that reads a list of hosts from a JSON file.",
+          "workaround": "An inventory script (inventory.py, 12 lines) that turns hosts.json into one group per role, with ansible_host and fleet_role as host variables."
+        },
+        {
+          "missing": "A module that tests the complete nginx configuration before a reload. The template module's validate: cannot do it: fleet.conf is a server block, not a full nginx.conf.",
+          "workaround": "A handler that runs ansible.builtin.command nginx -t (changed_when: false) before the handler that reloads, both listening on 'Reload nginx'. This is the one escape hatch, the same as in nginx-site."
+        }
+      ],
+      "limitations": [
+        "check_fresh is false. In check mode on a fresh host nginx is not installed, so the task 'Start nginx and enable it at boot' fails on both web hosts with 'Could not find the requested service nginx: host'. All web hosts have then failed, so the run ends there and the db play is not previewed. The tasks before it (26 changes on the three hosts) are shown. Skipping the service task with 'when: not ansible_check_mode' would make the step pass, but it would hide a stopped nginx from the drift check, so it is not done.",
+        "Plays run one after the other: Redis is installed on the db host only when the web hosts are done. That is how plays per role work in Ansible.",
+        "After a failed nginx -t the new fleet.conf stays on disk and nginx keeps serving the old config. The next run sees no change of the file, notifies no handler and ends green (tried by the author and in the review). This is how handlers work; the spec asks only that the failed test fails the run."
+      ],
+      "spec_changes": [],
+      "notes": "Files: cases/fleet-roles/ansible/v1 and v2. playbook.yml has one play per group (all, web, db), each with one role of the implementation's own (common, web, db). v2 adds a play for the hosts outside web that removes what the role web sets up. group_vars/all.yml holds the list of ops users, group_vars/db.yml the Redis memory limit.\n\nHow the hosts are read: an inventory script, not a first play with add_host. With a script the hosts are in the inventory before any play starts, so group_vars, --limit, ansible-inventory and ad-hoc commands work as with any inventory, and no task reports about localhost. add_host makes hosts only inside that one playbook run, and needs changed_when: false to keep a no-op run at 0. The script prints _meta.hostvars, so Ansible calls it once.\n\nHow a host knows the others: ansible_host of each host is an inventory variable, so hostvars gives it without gathering facts. /etc/hosts is a blockinfile with a Jinja loop over groups['all']; the page takes hostvars[groups['db'] | first].ansible_host.\n\nScenario of the final code, from the review (--reset, three dev droplets, started from the workspace machine and not from a controller in the same region):\n- check_fresh: 14.9s, failed as explained under limitations (26 changes shown).\n- apply_v1: 43.5s, 31 changes, verified on the three hosts.\n- noop_v1: 16.7s, 0 changes.\n- check_clean: 17.9s, 0 changes.\n- drift_check: 17.9s, 3 changes (the page and the stopped nginx on web-1, deploy's key on db-1).\n- drift_fix: 16.6s, 3 changes, verified.\n- apply_v2: 23.5s, 11 changes, verified: web-1 2 (carol and her key), web-2 5, db-1 4. No handler ran on web-1.\n- noop_v2: 20.1s, 0 changes.\nThe author's scenario, with the removal play on the group spare only, had the same change counts.\nStatic: v1 154 lines (136 code, 18 template), 17 tasks and handlers, 1 escape hatch; v2 174 lines, 19 tasks and handlers, 2 of them removals; 23 lines changed for v2.\n\nPitfalls:\n1. The host variable is fleet_role, set by the inventory script; the group name says the same, but a variable reads better in the motd template than group_names | first.\n2. authorized_key gets path:, or --check fails for accounts that do not exist yet.\n3. In v2 the package goes first: its removal stops nginx, so deleting the site's config needs no reload.\n4. update_cache with cache_valid_time: 3600 on both apt tasks, as in the other cases.\n\nansible-lint with the production profile reports nothing for v1 and v2. The droplets are deleted.",
+      "implementer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Changed: v2's removal play ran on the group spare; it now runs on all:!web, as pyinfra's removal does. With the first draft a web host that became a db host kept nginx, its site and port 8080, and the run ended green. tend and pyinfra remove them there. With all:!web the same edit passed verify.sh. The play then also checks the db host, side by side with web-2.",
+        "Wrong comment, fixed in v1 and v2: it said that systemctl reload does not test the config. On Ubuntu 24.04 the reload of a config with a syntax error fails with exit 1 and nginx keeps the old one. The comment now gives the reason for nginx -t: the run fails with nginx's own error, before a reload is asked for. pyinfra had the same comment, and so had both nginx-site versions; it is corrected in all of them.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host passed too, after the change above.",
+        "Preview on a fresh host stays false. This is the limit of check mode that AUTHORING.md names: the unit does not exist before the package is installed. The author's reason for not skipping the task in check mode is right: the drift check would then miss a stopped nginx.",
+        "Correct as written: an inventory script with a group per role is the usual way to take hosts from another tool's list, group_vars hold the group's values, and one play per group with a role each is Ansible's usual layout for a fleet. The mode of the home comes from useradd and is not repaired after a hand edit, as in users-ssh."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "pyinfra": {
+      "attempts": 2,
+      "gaps": [
+        {
+          "missing": "Validation before write: files.put and files.template have no validate option (pyinfra 3.11.3), and systemd.service cannot test a configuration before a reload. The sudo rule needs visudo -cf, the site's config nginx -t.",
+          "workaround": "Two server.shell operations. For the sudo rule, the Sha256File fact of the live file is compared with the rule; when they differ, files.put uploads a candidate to host.get_temp_filename() and a server.shell runs visudo -cf on it and then moves it into place (as in users-ssh). For nginx, `nginx -t` runs with _if=site.did_change before the conditional reload (as in nginx-site)."
+        },
+        {
+          "missing": "No state: pyinfra does not know what the web role had put on web-2, so nothing is removed when the host leaves the group.",
+          "workaround": "v2 has a file more, tasks/web_absent.py, with three present=False operations (the package, fleet.conf, the document root). deploy.py includes it for every host that is not in the web group, so it is also evaluated on the db host, where it changes nothing. It must be kept in step with tasks/web.py by hand."
+        }
+      ],
+      "limitations": [
+        "A reload or restart depends on what this run changed. After a failed nginx -t the broken fleet.conf stays on disk and nginx keeps serving the old config; the next run sees no change of the file, tests and reloads nothing, and ends with success (tried in the review). Ansible's handlers do the same. The spec asks only that the failed test fails the run.",
+        "Operations run one after the other over the hosts: Redis is installed when the nginx installs are done. Ansible's plays do the same."
+      ],
+      "spec_changes": [],
+      "notes": "Every property is true, clean_check_empty included, in the author's two scenarios and in the review's; the code did not change between them but for one comment. Numbers of the review's: check_fresh 5.3s, 34 changes; apply_v1 36.0s, 33; noop_v1 5.4s, 0; check_clean 4.9s, 0; drift_check 5.0s, 3 (page and stopped nginx on web-1, deploy's key on db-1); drift_fix 6.8s, 3; apply_v2 14.5s, 9; noop_v2 7.9s, 0. The tool ran on the authoring machine, not on a controller in the same datacentre, so these times are not comparable with a run's.\n\n- **Layout:** pyinfra's usual one for a project: inventory.py, group_data/, a deploy.py that includes tasks/base.py for every host and tasks/web.py or tasks/db.py with local.include when the host is in that group, templates/ and files/.\n- **Inventory:** inventory.py reads hosts.json and defines the `all` group with each host's data (ssh_hostname, role), and `web` and `db` as lists of names. With `all`, a host of any role is in the run and in every /etc/hosts, in the order of the file, so v2's `spare` needs no edit there. A list per role alone would drop a host whose role has no list, and would have changed the order of /etc/hosts in v2.\n- **Other hosts' addresses:** pyinfra's `inventory` object gives them: tasks/base.py goes over it for /etc/hosts, tasks/web.py takes inventory.get_group(\"db\")[0]. No facts and no extra connection are needed. The address is the host's ssh_hostname, not copied under a second name.\n- **Group values:** redis_maxmemory in group_data/db.py, the list of users in group_data/all.py.\n- **/etc/hosts:** one files.block, pyinfra's own example for this file. It prints \"currently in beta\" for every host.\n- **The edit:** 23 lines: 16 are tasks/web_absent.py, 2 its include, 4 the two changed values, 1 carol's key.\n- **From the journal:** v2 neither reloaded nor restarted nginx on web-1, and restarted Redis once. The drift repair started nginx once.\n- **Change counts:** the dry run on fresh hosts says 34 and the apply 33: the dry run counts the owner and mode of the sudo rule and the start of the services, which the apply finds done, and lists the config test, the reload and the restart as conditional, which the harness does not count.\n- **Also tested:** a broken sudo rule fails the run on all three hosts and the live file stays; the rejected candidate is left in /tmp. A broken fleet.conf fails web-1 at `nginx -t`, before the reload: nginx keeps its process and serves the page, and the db host's operations go on. The right config after that is applied and passes. web-2 given the web role again with v2 gets nginx back, and loses it again as spare.\n- **Static:** v1 164 lines (146 code, 18 template), 18 operations, 2 escape hatches; v2 182 lines (164 code, 18 template), 21 operations, 3 of them removals.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Wrong comment, fixed in v1 and v2: it said that systemctl reload does not test the config. On Ubuntu 24.04 the reload of a config with a syntax error fails with exit 1 and nginx keeps the old one. The comment now gives the reason for nginx -t: the run fails with nginx's own error, before a reload is asked for. No operation changed.",
+        "Checked with another hosts.json (other names, another order, the web role on the other host): v2 gave each host what its role gets, verify.sh passed on all three, and a second apply changed nothing. A web host that became a db host passed too: the removal runs on every host outside the web role.",
+        "Correct as written: the all group with ssh_hostname and role, the lists web and db, group_data for the group's values, local.include per role and the inventory object for other hosts' addresses are pyinfra's own way to do this. The sudo rule goes through a candidate and visudo -cf as in users-ssh, nginx as in nginx-site.",
+        "Added to the limitations: the reload that is lost after a failed test, tried here, and the order of the installs, so that the two entries stand for both stateless tools. The mode of the home comes from useradd and is not repaired after a hand edit, as in users-ssh.",
+        "Equivalent to the other two: same packages, files, owners, modes, checks and removals, and v2 does not touch nginx on web-1."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    }
+  },
+  "git-deploy": {
+    "tend": {
+      "attempts": 1,
+      "gaps": [],
+      "limitations": [],
+      "spec_changes": [],
+      "notes": "Files: cases/git-deploy/tend/v1/spoon.hcl and templates/spoon.service.tmpl, with v2 alongside. git_repo does the whole checkout. It makes /srv/app itself, app:app 0755, although app cannot create entries in root's /srv, so there is no directory resource (the docs keep one for other permissions; an empty one that belongs to the user would be cloned into). v1 tracks `branch`; v2 sets `commit` on the same resource, so moving from the branch to the pin is an update in place: it detaches HEAD, removes README.md and styles.css, and triggers the build. A pinned commit needs no contact with GitHub in a plan, which is why noop_v2 is faster than noop_v1. The one exec is the build, which the spec requires as a command: `creates` on REVISION covers a deleted output, `triggered_by` a moved checkout.\n\nChanged for tend main 18e28fc: the service has the build in restarted_by. The config for 195d639 was refused, because `triggered_by` on a systemd_service is an error now, which asks for reloaded_by or restarted_by.\n\nTwo weaknesses of the version for 195d639 are gone. A build that fails after the checkout moved is tried again: with REVISION made immutable during apply_v2 the apply failed at the build, the next plan said `exec.spoon_build, triggered by git_repo.spoon (due since the apply of ...)`, and the next apply ran it and passed verify. The spec does not ask for this, and the Ansible and pyinfra versions do not do it. And the service acts once per apply: the journal shows one restart in apply_v2 and one start in drift_fix, as the spec asks, where it was two restarts, and a start and a restart.\n\nPitfalls: (1) with no directory resource, a changed mode of /srv/app itself is not drift tend sees; the Ansible and pyinfra versions would repair it. When its owner is changed, the plan fails with git's own error and does not repair it. The spec's drift does not include either. (2) A commit made in the checkout by hand now fails the plan, which names the commit, because the apply would drop it. (3) A plan shows a changed unit_file only as unit_sha256 old -> new.\n\nAlso tested beyond the scenario: v2 back to v1, and a reboot.\n\nDev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.6 s (5), apply_v1 4.1 s (5), noop_v1 1.6 s (0), check_clean 1.7 s (0), drift_check 2.4 s (2), drift_fix 3.0 s (2), apply_v2 1.9 s (3), noop_v2 1.0 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 45 lines, 5 resources, 1 exec, 6 lines changed for v2.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix: the code changed only in how the restart is written (restarted_by) and in brackets. The build stays a command, as the spec asks of every tool, and runs when the checkout moves or REVISION is missing.",
+        "Recorded by the author and right: with no directory resource, a changed mode of /srv/app itself is not seen, where the Ansible and pyinfra versions repair it. The case's drift does not include it.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -741,7 +1013,7 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "file_block and file_line, new in tend main, replace the three execs (an awk program and two sed scripts) and their undo commands. Each is an update in place in v2. The marker is given so that the block's markers are the spec's; tend's default marker names tend. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (3), apply_v1 1.0 s (3), noop_v1 0.8 s (0), check_clean 0.8 s (0), drift_check 0.8 s (2), drift_fix 1.0 s (2), apply_v2 1.0 s (2), noop_v2 1.6 s (0). Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One file_block for /etc/hosts and two file_line resources, for APP_ENV and UMASK; each v2 change is an update in place. The marker is given so that the block's markers are the spec's; tend's default marker names tend. hosts_entry is not used: it writes single lines without markers, and also edits cloud-init's hosts template, while the spec wants a marked block and the rest of the file as the template renders it. The block stays over a reboot: on this image cloud-init writes /etc/hosts once per instance (tried, with verify and an empty plan after it). The plan of the first deploy now prints the lines of the new block too; with tend main 195d639 it printed only those of the two file_lines. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.4 s (3), apply_v1 1.1 s (3), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.0 s (2), apply_v2 1.0 s (2), noop_v2 0.9 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -753,18 +1025,19 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check. The notes now say what a reboot does to the /etc/hosts block, which the spec leaves out of scope and which is the same for all three tools."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "pyinfra": {
@@ -808,27 +1081,31 @@
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Files: cases/many-files/tend/v1/sites.hcl with templates/site.conf.tmpl, and the same pair under cases/many-files/tend/v2/. The config is one directory resource for /etc/bench/sites and one file resource using for_each over local.sites (name => port) with templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend's state already deletes sites 081-100. v2 edits the template and deletes two lines of the number list, with no explicit removal step. The config is valid and tend fmt leaves it unchanged. Static: 31 lines (26 HCL, 5 template), 2 resources, 0 exec. Final --reset scenario: check_fresh 1.29s, 101 changes; apply_v1 1.55s, 101 changes; noop_v1 0.88s, 0 changes; clean check 0 changes; drift_check 10 changes (5 creates, 5 updates with diffs, including the whitespace-only edit); drift_fix 1.13s, 10 changes; apply_v2 1.67s, 100 changes (80 updates, 20 deletes); noop_v2 0.93s, 0 changes. Attempts: the first apply and the first scenario both passed; before the scenario, 6 manual applies and checks all passed. No exec was needed. The droplet tb-dev-many-files-tend has been destroyed.\n\nUnchanged for tend main 4cfb9b7, which adds nothing this case could use. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (101), apply_v1 1.7 s (101), noop_v1 0.9 s (0), check_clean 1.0 s (0), drift_check 1.0 s (10), drift_fix 1.2 s (10), apply_v2 1.8 s (100), noop_v2 0.9 s (0). Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One directory resource for /etc/bench/sites and one file resource with for_each over local.sites (name => port) and templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend deletes sites 081-100 when they leave the list. v2 edits the template and deletes two lines of the number list, with no explicit removal step. Unchanged for tend main 18e28fc: there is still no range(), and nothing new since 195d639 shortens a list of numbers. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 3.1 s (101), apply_v1 3.0 s (101), noop_v1 1.9 s (0), check_clean 2.4 s (0), drift_check 2.1 s (10), drift_fix 2.1 s (10), apply_v2 1.8 s (100: 80 updates, 20 deletes), noop_v2 2.3 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       },
-      "review": [],
+      "review": [
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check."
+      ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "pyinfra": {
@@ -905,50 +1182,44 @@
   },
   "nginx-site": {
     "tend": {
-      "attempts": 4,
+      "attempts": 1,
       "gaps": [
         {
-          "missing": "systemd_service fires no triggers in the run that creates it, even when the unit already runs. Here the nginx package's postinst starts nginx on its default site in that same run, so with directory purge_unmanaged plus trigger_action = \"reload\" the first deploy never reloads. Confirmed on the droplet: verify failed with nginx still serving the default site (pkg/engine/plan.go:306-336, and Create in engine.go applyItem returns before the trigger loop). The same engine behaviour will probably hit other cases that restart or reload a service a package starts, or one that was preinstalled and is adopted: journald in baseline, ssh in users-ssh, postgres.",
-          "workaround": "exec \"nginx_reload\": rm -f sites-enabled/default && nginx -t && systemctl reload nginx. Guarded by unless = \"! test -e /etc/nginx/sites-enabled/default\", triggered by file.vhost and symlink.vhost, depends_on systemd_service.nginx, irreversible. Because Create re-checks the guard at apply time, it runs on the first deploy once the package has created the default symlink."
-        },
-        {
-          "missing": "No way to test a config before a service reload: trigger_action = \"reload\" runs plain systemctl reload. file.validate cannot test a vhost against the complete config either, because the temp file it checks is not included by nginx.conf.",
-          "workaround": "nginx -t inside the same exec, before systemctl reload."
-        },
-        {
-          "missing": "No resource for a path that must be absent. directory purge_unmanaged covers this for sites-enabled, but because of the first gap its change cannot trigger the reload on the first deploy.",
-          "workaround": "rm -f of the default site inside the same exec, using the tend author's own idiom for paths that must be absent (unless = \"! test -e ...\", irreversible = true)."
+          "missing": "No way to test a service's whole config before its trigger action. reloaded_by runs plain systemctl reload. That fails on a syntax error and nginx keeps the old config, but the run then prints only \"Job for nginx.service failed\" and where to look, not nginx's message. file.validate cannot test the vhost against the complete config either, because nginx.conf does not include the temporary file it checks. Tried on a droplet with tend 18e28fc.",
+          "workaround": "exec \"nginx_test\": nginx -t, triggered by the vhost and both symlinks, with nginx -t -q as its check. The service has reloaded_by = exec.nginx_test, so it is reloaded, or started, only after the test has passed."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Files are in cases/nginx-site/tend/v1/ and cases/nginx-site/tend/v2/: main.hcl, templates/bench.conf.tmpl (HCL template), files/index.html and robots.txt in v1, health in v2. v2 changes only server_name/port, the for_each set and the static files. tend removes robots.txt because it left the config.\n\nFinal run times: check_fresh 1.35s, apply_v1 12.85s, noop_v1 0.93s, check_clean 0.87s, drift_check 1.0s, drift_fix 1.24s, apply_v2 1.12s, noop_v2 0.88s. The harness added a check_clean step mid-session; its property clean_check_empty was also true. Static metrics: 34 code lines, 11 template lines, 7 resources, 1 escape hatch, v2 diff 11 lines, 0 explicit removal steps.\n\nAttempts:\n1. Idiomatic shape (purge_unmanaged + trigger_action = \"reload\" + an nginx -t exec): first deploy failed verify because of the trigger gap.\n2. Single exec with the plain guard: passed.\n3. Guard tightened to \"! test -e default && nginx -t\": full scenario all true, but rejected after a manual test. After a failed run the exec reads as gone; on the next apply, Create re-checks the guard at apply time, finds the fixed config valid and skips the reload, so a fixed config would never go live.\n4. Back to the plain guard: final scenario all true.\n\nValidation tested by hand: a broken vhost fails the run and nginx keeps its old worker. A second run with the same broken file passes silently, as Ansible and pyinfra handlers do. Fixing the file triggers the exec and nginx reloads.\n\nQuirk: on a fresh host the plan labels exec.nginx_reload \"adopting what is there\" (the guard is trivially true before nginx exists), but it does run at apply. That is why it is irreversible rather than having an undo: tend skips undo for an adopted record. Once tend fires triggers for a service that was already running when created, this config should go back to purge_unmanaged + trigger_action = \"reload\" + an nginx -t step. Droplet nginx-site-tend destroyed; no other droplets touched.\n\nUnchanged for tend main 4cfb9b7, which adds nothing this case could use. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.5 s (8), apply_v1 13.2 s (8), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 1.0 s (3), drift_fix 1.2 s (3), apply_v2 1.1 s (5), noop_v2 0.9 s (0). Static: 45 lines, 7 resources, 1 exec, 11 lines changed for v2.",
+      "notes": "Changed for tend 18e28fc: the reload is the service's own, with reloaded_by. Before, one exec ran nginx -t and systemctl reload, with a guard that compared the modification times under /etc/nginx/sites-* with systemd's StateChangeTimestamp of nginx, because tend ran no trigger in the run that started to manage a service. Since tendctl #59 a service that already runs, such as one that its package has just started, gets its trigger action in that same run, and a reload that did not happen stays due. So that gap is closed and the guard is gone. The other gap stays: the exec now only tests.\n\nv2 changes only server_name and port, the for_each set and the static files. tend removes robots.txt because it left the config. apply_v2 counts 6 changes where the old config had 5: the test and the reload are two resources now.\n\nsymlink with absent = true deletes the package's default site in the run that installs the package, and again if it comes back.\n\nTried on a droplet:\n1. A broken vhost on a running v2 host: two applies in a row fail with nginx's own error, and nginx keeps serving the old config. The plan shows the reload as due. The fixed vhost is then reloaded, with the same master process.\n2. The same on the first deploy of a fresh host: two failed applies, then the fixed vhost is reloaded and verify passes.\n3. nginx stopped and a mistake by hand in another file under /etc/nginx: the plan shows nginx's error, the apply fails and does not start nginx. With the mistake gone, the next apply starts it.\n4. A reboot: the next plan shows no changes.\n5. Without the exec, with reloaded_by on the vhost and both symlinks: the broken vhost fails the apply and nginx keeps the old config, but without nginx's message (see the gap).\n\nThe implementation as it was for 195d639 also passes every check on 18e28fc.\n\nDev-droplet scenario of the final code against tend 18e28fc, seconds (changes): check_fresh 1.5 s (9), apply_v1 12.2 s (9), noop_v1 1.0 s (0), check_clean 1.1 s (0), drift_check 1.1 s (3), drift_fix 1.4 s (3), apply_v2 1.3 s (6), noop_v2 1.0 s (0). Static: 49 lines (38 code, 11 template), 8 resources, 1 exec, 11 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
         "idempotent_v2": true
       },
       "review": [
-        "Order: the static content was declared after the vhost and the reload exec. tend applies blocks in input order once dependencies are met, so on a first deploy the vhost went live before /var/www/bench existed and served 404 for a moment. The Ansible and pyinfra versions put the content in place first.",
-        "Gap (accepted, recorded): the exec 'nginx_reload' does three jobs in one shell step: it removes sites-enabled/default, runs nginx -t, then runs systemctl reload. I checked pkg/engine/plan.go, engine.go and resources/systemd.go, and this is the smallest correct design, for three reasons. (a) tend has no resource that deletes one path a package created. purge_unmanaged on sites-enabled would delete it, but then the exec's guard would already be true at apply time and the first deploy would skip the reload. (b) A systemd_service created or adopted in a run fires no triggers in that run. Create only runs convergeUnit, so the nginx the package started on its default site is never reloaded with trigger_action = \"reload\". (c) systemd_service has no validate step before its trigger action, and file.validate cannot test a vhost fragment inside the full config. So the guard 'default site still enabled' also stands for 'the first reload has not happened yet'. The implementer's comment explains this.",
-        "Cosmetic, follows from the gap: the plan on a fresh host lists exec.nginx_reload as 'adopting what is there', because the default site does not exist until the package is installed. The apply still runs it, since Create checks the guard again after the package is in place, so the preview understates what the first deploy does.",
-        "No problems with equivalence, secrets or v2. v2 changes only the template variables and the for_each set. Being stateful, tend deletes robots.txt itself, so v2 needs no removal step.",
-        "Changed: cases/nginx-site/tend/v1/main.hcl and v2/main.hcl: moved directory \"site\" and file \"site\" above the vhost, so the document root and pages exist before the site goes live, as in the other two tools. Blocks were reordered only: no line was added or edited."
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The exec now only tests, and the reload is the service's own. nginx -t before the reload is what the spec asks for and what the other two run as a command as well, so the exec is no padding.",
+        "Same triggers as the other two: the vhost and both links reload nginx, the static files do not. A change is one test and one reload in each tool.",
+        "Not a difference in the result: after a failed nginx -t Ansible's handler and pyinfra's changed-flag lose the reload, and tend shows it as due. That is each tool's normal behaviour.",
+        "The spec and the comments in the Ansible and pyinfra versions said that systemctl reload succeeds on an invalid config. It fails; the text is corrected in all of them, and no task or operation changed.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -995,7 +1266,7 @@
       "attempts": 1,
       "gaps": [
         {
-          "missing": "No validate hook on files.template/files.put (nothing like Ansible's validate=), and systemd.service has no way to test the configuration before a reload. On Ubuntu, systemctl reload nginx succeeds even when the configuration is broken.",
+          "missing": "No validate hook on files.template/files.put (nothing like Ansible's validate=), and systemd.service has no way to test the configuration before a reload. On Ubuntu, systemctl reload nginx fails on a broken configuration, but does not print nginx's own error.",
           "workaround": "server.shell(commands=[\"nginx -t\"], _if=any_changed(vhost, vhost_link, default_link)) runs before the conditional reload. If the test fails, pyinfra fails the host and skips the reload. This is the case's one escape hatch, the same as Ansible's `command: nginx -t` handler."
         },
         {
@@ -1037,28 +1308,30 @@
   "postgres": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "A PostgreSQL role resource with a secret password",
-          "workaround": "exec \"app_role\" running psql as the postgres user over the peer socket: CREATE ROLE ... \\gexec, then ALTER ROLE app LOGIN PASSWORD :'password'. The password goes in through exec env and psql's \\getenv, so it is never on a command line or in tend's output. The unless guard is a login over TCP to 127.0.0.1 with PGPASSWORD, so a changed password gets set again and a no-op run stays a no-op. irreversible = true."
-        },
-        {
-          "missing": "A PostgreSQL database resource",
-          "workaround": "exec \"database\" with for_each = toset([...]): createdb --owner app <db>, guarded by a pg_database query. irreversible = true so a database removed from the config is never dropped. The guard checks only that the database exists, not its owner."
-        },
-        {
-          "missing": "Restart on one file and reload on another, including on the first run. systemd_service has a single trigger_action. Also, a systemd_service is never triggered in the run that creates or adopts it, even when a package started the unit earlier in that same run with config the run then changes.",
-          "workaround": "systemd_service \"postgresql\" uses trigger_action = \"reload\" with triggers = [file_line.pg_hba]. The restart is exec \"postgresql_restart\" (systemctl restart postgresql), triggered by the drop-in, ordered after the service, and guarded by `test /run/postgresql/16-main.pid -nt <drop-in>`, meaning restart unless the server started after the drop-in last changed. Without it, v1 leaves the server running on max_connections = 100 and listening on localhost only."
-        },
-        {
-          "missing": "Secret handling for exec. exec has no sensitive flag, and the recorded spec, including exec env, is kept in tend's state.",
-          "workaround": "Nothing leaks into output: plans show an exec only by its guard, and the guard refers to $APP_PASSWORD, not its value. But the password is stored in plain text in /var/lib/tend/state.json on the target (root-only, mode 0600). The spec puts this out of scope; recorded as a gap."
-        }
+      "gaps": [],
+      "limitations": [
+        "Outside the scenario: the spec has the server managed through Ubuntu's postgresql unit, which stays active when the cluster postgresql@16-main is down, and tend sees only the unit it manages. With a setting that the server refuses, the apply that restarts it ends with \"Apply complete.\" and exit 0, while the server is down; the next apply fails at the role with \"no PostgreSQL server answers on the local socket\", and one with the right setting repairs it. A cluster that was stopped alone is not started again. The config for 195d639 did restart it, because the guard of its exec looked at the server's pid file. tend's documentation manages postgresql@16-main instead."
       ],
-      "limitations": [],
       "spec_changes": [],
-      "notes": "file_line, new in tend main, manages the application's one line in pg_hba.conf; before, the config held the whole file, the distribution's seven rules included. It matches on host, database and user, so v2's new network replaces the line. The role, the databases and the restart are still execs: tend has no PostgreSQL resources, and a systemd_service has one trigger action and fires none in its first run. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.4 s (7), apply_v1 33.2 s (7), noop_v1 1.1 s (0), check_clean 1.1 s (0), drift_check 1.1 s (5), drift_fix 4.0 s (5), apply_v2 4.3 s (6), noop_v2 1.1 s (0). Static: 52 lines, 7 resources, 3 exec, 9 lines changed for v2.",
+      "notes": "Everything in the spec is a resource; no exec is left. The config for tend 195d639 had two, and both gaps behind them are closed:\n- The databases are postgres_database (tendctl #57) in place of createdb behind a psql query. The resource also compares the owner, which the exec did not: a database given to postgres by hand went back to app.\n- One service both restarts and reloads: restarted_by names the drop-in and reloaded_by names pg_hba.conf (tendctl #58). They also hold in the first run, when the package has started the server before tend writes the drop-in (tendctl #59), so the guarded restart exec is gone.\nThe config for 195d639 no longer passes tend validate: trigger_action and triggered_by on a systemd_service are refused, and the error names reloaded_by and restarted_by. So the first plan and the first apply of the old config fail.\n\npostgres_role and postgres_database are in tend's own postgres provider (provider \"postgres\" {}). They talk to the server as the postgres user over the local socket. The role gets only a SCRAM-SHA-256 verifier, and tend compares the stored one with the password, so no-ops stay at 0 changes and a changed password is found and set (tried). The password comes from env(\"BENCH_DB_PASSWORD\"); when the variable is not set the plan fails, but tend validate does not notice. It is in no scenario log, and it was not in tend's state (which holds an HMAC digest), /etc or /var/log. The role depends on the service, so the server runs with its new settings when the role is made, and the database refers to postgres_role.app.name. file_line manages the application's one line in pg_hba.conf and matches on host, database and user, so v2's new network replaces the line and needs no removal step.\n\nWhat to know:\n- In v2 both files change, and the server restarts once, without a reload before it (seen in its log). A change of pg_hba.conf alone reloads it, with the same main process.\n- An apply that fails between writing a file and the restart is made good: the next plan shows the restart as due, and the next apply makes it (tried).\n- While the server is stopped, the plan cannot read the role and the database: it says so, and lists both as to be created. That is why drift_check counts 4 changes for two hand edits. The apply starts the server, once, and finds them there.\n- A database that leaves the config is dropped when it is empty. When it has tables, the plan fails and asks for a decision (tried). A role that leaves alone fails the plan, which names the databases it owns.\n- Role attributes that the config leaves out, such as createdb, are not managed.\n- Going from one database to for_each, tend moves postgres_database.app to postgres_database.app[\"appdb\"] by itself; that is one of the 5 changes of apply_v2.\n\nDev-droplet scenario against tend 18e28fc, seconds (changes): check_fresh 1.8 s (6), apply_v1 25.1 s (6), noop_v1 1.2 s (0), check_clean 1.1 s (0), drift_check 1.1 s (4), drift_fix 4.1 s (4), apply_v2 4.3 s (5), noop_v2 1.2 s (0). After a reboot the plan was empty and v2 verified. Static: 34 lines, 6 resources, 0 exec, 9 lines changed for v2, 0 removal steps (for 195d639: 43 lines, 7 resources, 2 exec).",
       "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The role and the databases are resources of tend's own provider, as the other two use their tools' PostgreSQL modules. One service restarts for the drop-in and reloads for pg_hba.conf, with the conditions the other two have.",
+        "The limitation is of Ubuntu's postgresql unit, not of tend alone: the same two tests were made with all three tools. A cluster that is stopped alone is started again by none of them, and each fails at the role. With a setting that the server refuses, tend and Ansible end the run with success while the server is down, and pyinfra fails at the role in the same run. tend and pyinfra are repaired by the next run with the right setting; the Ansible run fails at the role before its restart handler. The other two entries say so now.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
@@ -1067,20 +1340,6 @@
         "apply_v2": true,
         "idempotent_v2": true,
         "check_fresh": true
-      },
-      "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
-      ],
-      "equivalent": true,
-      "idiomatic": true,
-      "reviewer_summary": {
-        "check_fresh": true,
-        "apply_v1": true,
-        "idempotent_v1": true,
-        "drift_detected": true,
-        "drift_fixed": true,
-        "apply_v2": true,
-        "idempotent_v2": true
       }
     },
     "ansible": {
@@ -1088,7 +1347,8 @@
       "gaps": [],
       "limitations": [
         "check_fresh is false. On a fresh host, check mode does not install the postgresql package, so the unit does not exist yet and the 'Start PostgreSQL and enable it at boot' task fails with 'Could not find the requested service postgresql'. Before that point the preview does work: the package install is listed, the drop-in diff is shown and the pg_hba change is reported. The postgresql_user/postgresql_db tasks could not run in a preview anyway, because they need a running server. Making this pass would take ignore_errors: \"{{ ansible_check_mode }}\" on three of the six tasks. AUTHORING.md names this exact situation as a legitimate false, so I did not add it.",
-        "drift_detected is false by the harness's definition (the check run must finish without error and report changes), although Ansible did show the drift. The --check --diff run printed the 90-bench.conf diff (max_connections 200 -> 50, the work_mem line removed) and reported that postgresql would be started (changed=2). Then it failed at 'Create the application role': check mode does not start the server drift.sh stopped, so community.postgresql.postgresql_user cannot connect to the socket. Making it pass would take ignore_errors: \"{{ ansible_check_mode }}\" on the role and database tasks. That is a check-mode workaround of the same kind as above, which most production playbooks do not carry, so I left it out to match the check_fresh policy. Any tool that reads the database's state before acting hits the same problem when the server is stopped."
+        "drift_detected is false by the harness's definition (the check run must finish without error and report changes), although Ansible did show the drift. The --check --diff run printed the 90-bench.conf diff (max_connections 200 -> 50, the work_mem line removed) and reported that postgresql would be started (changed=2). Then it failed at 'Create the application role': check mode does not start the server drift.sh stopped, so community.postgresql.postgresql_user cannot connect to the socket. Making it pass would take ignore_errors: \"{{ ansible_check_mode }}\" on the role and database tasks. That is a check-mode workaround of the same kind as above, which most production playbooks do not carry, so I left it out to match the check_fresh policy. Any tool that reads the database's state before acting hits the same problem when the server is stopped.",
+        "Outside the scenario: Ubuntu's postgresql unit stays active when the cluster postgresql@16-main is down, and the service task sees only the unit. With a setting that the server refuses, the restart handler runs last and the run ends green while the server is down. The next run fails at the role, before the handlers, also when it brings the right setting back, so the restart has to be made by hand. A cluster that was stopped alone is not started again either."
       ],
       "spec_changes": [],
       "notes": "Files: cases/postgres/ansible/v1/playbook.yml and cases/postgres/ansible/v2/playbook.yml. Each is a single play with gather_facts: false, no escape hatches and only modules:\n- apt for postgresql and python3-psycopg2\n- copy with inline content for the drop-in, notifying a restart handler\n- community.postgresql.postgresql_pg_hba for the rule, notifying a reload handler\n- service set to started and enabled\n- postgresql_user (no_log, become_user: postgres) and postgresql_db\n\nThe password comes from lookup('ansible.builtin.env', 'BENCH_DB_PASSWORD', default=undef()), so an unset variable fails the run instead of clearing the password.\n\nv2 changes: max_connections set to 80, the rule's address set to 192.168.0.0/16, an explicit state: absent task for the 10.0.0.0/8 rule, and the database task turned into a loop over appdb and analytics.\n\nStatic metrics: 58 lines, 8 units, 0 escape hatches, v2 edit of 25 lines, 1 removal step.\n\nFinal run (./bench scenario ansible postgres postgres-ansible --reset):\n- check_fresh failed at 10.3s\n- apply_v1 took 38.2s, 7 changes, verify passed\n- noop_v1 took 9.8s, 0 changes\n- drift_check failed at 8.8s, after reporting 2 changes\n- drift_fix took 16.7s, verify passed\n- apply_v2 took 17.2s, verify passed\n- noop_v2 took 10.7s, 0 changes\n\nThe password appears nowhere in the logs, the result JSON or the scenario output.\n\nPitfalls:\n1. postgresql_pg_hba writes through a NamedTemporaryFile and shutil.copy, which copies the temp file's 0600 mode onto pg_hba.conf. My first v1 apply failed verify on mode 0640 for that reason. The fix is setting owner/group/mode on every postgresql_pg_hba task, commented in the playbook.\n2. postgresql_pg_hba re-sorts the whole file, moves comments to the top and drops blank lines. spec.md allows this.\n3. postgresql_pg_hba gives no diff in check mode; it only reports changed.\n4. postgresql_user compares the stored SCRAM verifier itself, so the no-op runs stay at changed=0.\n5. become_user: postgres prints a harmless remote_tmp warning on the first run.\n\nAttempts: 5 applies while iterating plus 1 full --reset scenario. No code changed after that scenario. The dev droplet tb-dev-postgres-ansible is destroyed. I found no bugs in spec.md, verify.sh or drift.sh.",
@@ -1144,7 +1404,8 @@
       ],
       "limitations": [
         "idempotent_v1, idempotent_v2 (and the new clean_check_empty): postgres.role sets the password on every run, so the no-op applies and the dry run on a converged host each report one change ('Create the application role'). spec.md says to record this as it is, not work around it. Avoiding it would take a hand-written login check through server.shell or a Command fact, which a practitioner would not add to a native operation.",
-        "drift_detected: drift.sh stops the server. pyinfra's dry run runs every operation's facts while preparing, and PostgresRoles cannot connect to a stopped server, so `pyinfra --dry` exits 1 ('could not load fact: postgres.PostgresRoles ... No hosts remaining!'). It does print the drop-in diff (max_connections 200 -> 50, work_mem removed) before it aborts, so a human sees the drift, but the harness counts a failed dry run as not detected. Only _ignore_errors=True on the role and database operations would avoid this, and it would also hide real errors during apply."
+        "drift_detected: drift.sh stops the server. pyinfra's dry run runs every operation's facts while preparing, and PostgresRoles cannot connect to a stopped server, so `pyinfra --dry` exits 1 ('could not load fact: postgres.PostgresRoles ... No hosts remaining!'). It does print the drop-in diff (max_connections 200 -> 50, work_mem removed) before it aborts, so a human sees the drift, but the harness counts a failed dry run as not detected. Only _ignore_errors=True on the role and database operations would avoid this, and it would also hide real errors during apply.",
+        "Outside the scenario: Ubuntu's postgresql unit stays active when the cluster postgresql@16-main is down, and systemd.service sees only the unit. With a setting that the server refuses, the run fails at the role, and a run with the right setting repairs it. A cluster that was stopped alone is not started again: the run fails at the role."
       ],
       "spec_changes": [],
       "notes": "Final scenario (--reset, run 2), each step's time: check_fresh ok 2.6s (6 changes); apply_v1 33.9s, verify ok; noop_v1 2.4s (1 change: the role); check_clean 2.5s (1 change); drift_check failed 2.4s (server stopped); drift_fix 5.4s, verify ok; apply_v2 6.6s, verify ok; noop_v2 2.6s (1 change: the role). The password appeared in no scenario log.\n\nAttempts: 7 manual applies plus 2 scenario runs. v1 and v2 each passed verify on their first apply. One no-op failed only because my own stop/start test had left the cluster failed. The only edit after scenario 1 was a comment in v2's header.\n\nStructure:\n- package, then the drop-in (files.template with max_connections), then the pg_hba rule (files.line);\n- systemd.service restarted=True _if=settings.did_change, then reloaded=True _if=hba_rule.did_change, then running+enabled;\n- postgres.role and postgres.database with _sudo_user=postgres (peer authentication).\n\nPitfalls:\n- systemd.service defaults to running=True, and it restarts only a unit that is already running. Putting the conditional restart before the running/enabled operation means that after drift the stopped server is started once onto the restored file, not started and then restarted.\n- `systemctl restart postgresql` waits for the 16-main cluster, so psql works right after it. A stop followed straight by a start does not wait, which is why drift.sh waits for the stop.\n- The harness was changed while I worked (pyinfra now runs with --json, and a check_clean step and clean_check_empty property were added). The schema here has no field for clean_check_empty: it is false, for the same password reason.\n\nStatic: 52 lines, 0 escape hatches, edit size 20, 1 explicit removal step in v2.\n\nFiles: cases/postgres/pyinfra/v1/deploy.py, v1/templates/90-bench.conf.j2, v2/deploy.py, v2/templates/90-bench.conf.j2. Logs: (local logs) and (local logs). The dev droplet tb-dev-postgres-pyinfra is destroyed.",
@@ -1186,12 +1447,12 @@
       "gaps": [
         {
           "missing": "The sysctl.d file's name. tend's sysctl resource sets the live value and writes a drop-in, but always its own, /etc/sysctl.d/tend-<key>.conf, one per parameter; the spec wants all parameters in /etc/sysctl.d/90-bench.conf and no other file.",
-          "workaround": "As before the resource existed: a file resource built from a locals map, and exec \"sysctl\" with for_each over the same map, running `sysctl -w` when `sysctl -n` differs. Where the file's name is free, one sysctl resource with for_each replaces both."
+          "workaround": "A file resource built from a locals map, and exec \"sysctl\" with for_each over the same map, running `sysctl -w` when `sysctl -n` differs. Where the file's name is free, one sysctl resource with for_each replaces both."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "swap_file, new in tend main, replaces the three swap execs (fallocate and mkswap, swapon, the fstab line). The parameters keep one exec because of the file name the spec fixes (see the gap). Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (6), apply_v1 1.4 s (6), noop_v1 0.8 s (0), check_clean 0.8 s (0), drift_check 0.8 s (2), drift_fix 1.2 s (2), apply_v2 1.1 s (5), noop_v2 0.8 s (0). Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
+      "notes": "swap_file makes the swap file, turns it on and writes the fstab line. The kernel parameters are a file resource plus one exec with for_each, because of the file name the spec fixes (see the gap); the exec's unless compares the running kernel, so a value changed by hand is found and set back although no file changed. A new value changes the exec's command and unless, and tend knows an exec by its name in the config, so v2's two retuned parameters are planned as updates that say `runs its command` (with tend main 195d639 they were replacements). The exec is irreversible, so dropping fs.file-max runs nothing on the host and leaves its live value, as the spec allows; the plan says `its value stays` and counts it as a delete. swap_file turns the swap back on after the drift with an update in place. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.5 s (6), apply_v1 1.9 s (6), noop_v1 1.0 s (0), check_clean 1.1 s (0), drift_check 1.4 s (2), drift_fix 1.5 s (2), apply_v2 1.3 s (5: 4 updates, 1 delete), noop_v2 1.1 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -1203,18 +1464,19 @@
         "check_fresh": true
       },
       "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
+        "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The remaining exec is needed: tend's sysctl resource can only write /etc/sysctl.d/tend-<key>.conf, and the spec allows no sysctl file but 90-bench.conf. The full scenario on a fresh droplet passed every check."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
+        "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -1314,16 +1576,28 @@
   "users-ssh": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "Reloading a service in the run that starts managing it. Its systemd_service would be adopted, and tend fires no triggers for a resource it is creating or adopting (pkg/engine/plan.go: 'A resource that is itself being created or replaced starts fresh and needs no trigger'; applyItem returns before the trigger loop on Create). So systemd_service \"ssh\" with trigger_action = \"reload\" would leave sshd on its old config after the first deploy.",
-          "workaround": "exec \"ssh_reload\": systemctl reload ssh, with unless = \"test /run/sshd.pid -nt <drop-in>\" (sshd rewrites its pid file on start and on every SIGHUP re-exec; dash's test -nt compares sub-second times and is false when the drop-in is missing) and triggers = [file.sshd_hardening] for later runs that change the drop-in. It is irreversible. The nginx-site and postgres tend implementations hit the same gap and use the same pattern."
-        }
-      ],
+      "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "group and user.groups, new in tend main, replace two execs (groupadd, gpasswd -a). authorized_keys stays a file resource: the spec wants the file to hold exactly the listed keys, which the new authorized_key resource does not enforce, since it leaves other lines alone. The sshd reload is still an exec, because a systemd_service fires no trigger in the run that starts managing it. Dev-droplet scenario against tend main 4cfb9b7, seconds (changes): check_fresh 1.3 s (12), apply_v1 1.2 s (12), noop_v1 0.8 s (0), check_clean 0.8 s (0), drift_check 0.8 s (3), drift_fix 1.1 s (3), apply_v2 1.1 s (11), noop_v2 0.8 s (0). Static: 60 lines, 8 resources, 1 exec, 9 lines changed for v2.",
+      "notes": "Changed for tend 18e28fc: the reload of sshd is a systemd_service with reloaded_by = file.sshd_hardening. Before, it was an exec with a guard that compared sshd's pid file with the drop-in, because tend ran no trigger in the run that started to manage a service. Since tendctl #59 a service that already runs gets its trigger action in that same run. That was the only gap, and the config has no exec any more.\n\nenabled = false says what the image has: Ubuntu enables ssh.socket, which starts ssh.service. tend changes nothing about how ssh starts: after v1, v2 and a reboot ssh.service was still disabled and ssh.socket enabled.\n\nOne map from admin to key files drives the group membership, the accounts, the homes and the keys. v2 edits the map and one sshd setting; tend deletes bob's account, private group and home because he left the map. The home goes with everything in it.\n\nauthorized_keys is a file resource, not authorized_key: the spec wants the file to hold exactly the listed keys, in order. authorized_key manages one line and leaves the others alone, so a key added by hand would stay and never show in a plan. The Ansible and pyinfra versions make the file exact too (exclusive, delete_keys). The user resource does not create the home, so the home and .ssh are directory resources. Both config files are validated by file.validate before they replace anything.\n\nTried on a droplet beyond the scenario: after a reboot the plan shows no changes and verify passes; going from v2 back to v1 deletes carol and brings bob back, and verify passes. The fleet case, which applies this v1 to three hosts at once, passes too: 36 changes, then 0.\n\nThe implementation as it was for 195d639 also passes every check on 18e28fc, with the same number of changes in each step.\n\nDev-droplet scenario of the final code against tend 18e28fc, seconds (changes): check_fresh 1.6 s (12), apply_v1 1.6 s (12), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.0 s (3), drift_fix 1.2 s (3), apply_v2 1.4 s (11), noop_v2 1.0 s (0). Static: 59 lines, 8 resources, 0 execs, 9 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The accounts, homes, keys and the sudo rule are as they were; only the reload changed, from a guarded exec to reloaded_by on the service. It is a reload and not a restart, as the spec asks.",
+        "One difference from the other two: they only reload ssh.service, while this config also states that it is not enabled and that it runs. That is what the image has and what verify.sh checks, so nothing is enabled, disabled, started or stopped. Where ssh.service was enabled by hand, tend shows it and disables it again (tried); the other two do not look.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts, and so did the fleet case, which uses v1."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
@@ -1332,20 +1606,6 @@
         "apply_v2": true,
         "idempotent_v2": true,
         "check_fresh": true
-      },
-      "review": [
-        "No findings in the review of the tend main version, made by a fresh agent against the spec and the other two tools."
-      ],
-      "equivalent": true,
-      "idiomatic": true,
-      "reviewer_summary": {
-        "check_fresh": true,
-        "apply_v1": true,
-        "idempotent_v1": true,
-        "drift_detected": true,
-        "drift_fixed": true,
-        "apply_v2": true,
-        "idempotent_v2": true
       }
     },
     "ansible": {

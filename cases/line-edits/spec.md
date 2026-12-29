@@ -224,10 +224,11 @@ changed.
 - **Markers.** `# BEGIN internal hosts` / `# END internal hosts` is what
   Ansible's `blockinfile` and pyinfra's `files.block` write with the marker
   `# {mark} internal hosts` and their default `BEGIN`/`END` marks.
-- **Reboots.** On DigitalOcean, cloud-init's `manage_etc_hosts` regenerates
-  `/etc/hosts` from its template at every boot, which would drop the block.
-  The case never reboots; making the entries survive a reboot (editing the
-  template or turning `manage_etc_hosts` off) is out of scope.
+- **Reboots.** On DigitalOcean cloud-init manages `/etc/hosts`
+  (`manage_etc_hosts`), as the comment at its top says. This image's
+  cloud-init writes the file from its template once per instance, so the block
+  stays over a reboot. The case never reboots; editing the template or turning
+  `manage_etc_hosts` off is out of scope.
 - **umask of other users.** With `USERGROUPS_ENAB yes`, `pam_umask` copies
   the owner bits to the group bits for a user whose primary group is their
   own private group, so such users (like `bench`) get `0007` from

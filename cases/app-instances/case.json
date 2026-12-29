@@ -1,0 +1,5 @@
+{
+  "title": "One service, several instances",
+  "summary": "Three instances of one small web service, each with its own system user, directory, page, environment file and systemd unit, all from one definition used once per instance. v2 deletes one instance whole, adds one, moves one to another port, and adds a line to the unit they share.",
+  "tags": ["reuse", "systemd", "users", "templates", "removal"]
+}

@@ -1,0 +1,126 @@
+{
+  "case": "postgres",
+  "tool": "ansible",
+  "tool_version": "15.1.0",
+  "hosts": [
+    "134.209.253.12"
+  ],
+  "started": "2026-12-24T11:24:49+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": false,
+      "exit": 2,
+      "seconds": 12.17,
+      "changes": 3,
+      "output_tail": "\nPLAY [PostgreSQL server, role and database] ************************************\n\nTASK [Install PostgreSQL and the driver the postgresql modules need] ***********\nThe following additional packages will be installed:\n  libcommon-sense-perl libjson-perl libjson-xs-perl libllvm17t64 libpq5\n  libtypes-serialiser-perl postgresql-16 postgresql-client-16\n  postgresql-client-common postgresql-common ssl-cert\nSuggested packages:\n  postgresql-doc postgresql-doc-16 python-psycopg2-doc\nThe following NEW packages will be installed:\n  libcommon-sense-perl libjson-perl libjson-xs-perl libllvm17t64 libpq5\n  libtypes-serialiser-perl postgresql postgresql-16 postgresql-client-16\n  postgresql-client-common postgresql-common python3-psycopg2 ssl-cert\n0 upgraded, 13 newly installed, 0 to remove and 47 not upgraded.\nchanged: [134.209.253.12]\n\nTASK [Set the server's start-time settings] ************************************\n--- before\n+++ after: /etc/postgresql/16/main/conf.d/90-bench.conf\n@@ -0,0 +1,2 @@\n+listen_addresses = '*'\n+max_connections = 50\n\nchanged: [134.209.253.12]\n\nTASK [Let app reach appdb from the private network] ****************************\nchanged: [134.209.253.12]\n\nTASK [Start PostgreSQL and enable it at boot] **********************************\n[ERROR]: Task failed: Module failed: Could not find the requested service postgresql: host\nOrigin: /root/bench/cases/postgres/ansible/v1/playbook.yml:41:7\n\n39       notify: Reload PostgreSQL\n40\n41     - name: Start PostgreSQL and enable it at boot\n         ^ column 7\n\nfatal: [134.209.253.12]: FAILED! => {\"changed\": false, \"msg\": \"Could not find the requested service postgresql: host\"}\n\nPLAY RECAP *********************************************************************\n134.209.253.12             : ok=3    changed=3    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0"
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 56.19,
+      "changes": 7,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 9.84,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 8.82,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": false,
+      "exit": 2,
+      "seconds": 9.51,
+      "changes": 2,
+      "output_tail": "\nPLAY [PostgreSQL server, role and database] ************************************\n\nTASK [Install PostgreSQL and the driver the postgresql modules need] ***********\nok: [134.209.253.12]\n\nTASK [Set the server's start-time settings] ************************************\n--- before: /etc/postgresql/16/main/conf.d/90-bench.conf\n+++ after: /etc/postgresql/16/main/conf.d/90-bench.conf\n@@ -1,3 +1,2 @@\n listen_addresses = '*'\n-max_connections = 200\n-work_mem = '64MB'\n+max_connections = 50\n\nchanged: [134.209.253.12]\n\nTASK [Let app reach appdb from the private network] ****************************\nok: [134.209.253.12]\n\nTASK [Start PostgreSQL and enable it at boot] **********************************\nchanged: [134.209.253.12]\n\nTASK [Create the application role] *********************************************\n[ERROR]: Task failed: Module failed: unable to connect to database: connection to server on socket \"/var/run/postgresql/.s.PGSQL.5432\" failed: No such file or directory\n\tIs the server running locally and accepting connections on that socket?\n\nOrigin: /root/bench/cases/postgres/ansible/v1/playbook.yml:48:7\n\n46\n47     # Over the local socket as the postgres superuser (peer authentication).\n48     - name: Create the application role\n         ^ column 7\n\nfatal: [134.209.253.12]: FAILED! => {\"censored\": \"the output has been hidden due to the fact that 'no_log: true' was specified for this result\", \"changed\": false}\n\nPLAY RECAP *********************************************************************\n134.209.253.12             : ok=4    changed=2    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0",
+      "detected": false
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 16.17,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 17.76,
+      "changes": 6,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 12.26,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 1.38,
+    "targets": [
+      0.87
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": false,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": false
+  },
+  "rep": 3,
+  "lane": "lane3",
+  "controller": "tb-ctrl-3",
+  "targets": [
+    "tb-tgt-3-1"
+  ]
+}

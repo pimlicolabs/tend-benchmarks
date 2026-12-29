@@ -19,6 +19,13 @@ Single-host cases run these steps, in order, timing each tool run:
 A fleet case ({"fleet_of": "<case>"} in case.json) applies that case's v1 to
 several hosts at once: apply_v1 then noop_v1, verifying every host.
 
+A fleet case with roles ({"fleet": {...}} in case.json, see AUTHORING.md) has
+implementations of its own and runs every step above, each as one command of
+the tool for all its hosts. case.json names the hosts and their role in v1
+and in v2, and the hosts that drift.sh edits. The tool gets them as
+hosts.json; verify.sh and drift.sh run on each host with its name and the
+whole list as arguments.
+
 Runs wherever the tool is installed: this machine while authoring, a
 controller droplet during a benchmark run.
 """
@@ -72,16 +79,69 @@ def steal_pct(a, b):
     return round(100 * (b[1] - a[1]) / (b[0] - a[0]), 2)
 
 
-def verify(case, version, host):
-    ok, out = run_script(host, os.path.join(case_dir(case), "verify.sh"), version)
+def inventory(case, version, hosts):
+    """What hosts.json holds for a fleet case with roles: the hosts case.json
+    names for this version, in its order, with the addresses given. None for
+    any other case."""
+    fleet = case_meta(case).get("fleet")
+    if not fleet:
+        return None
+    if len(hosts) != len(fleet[version]):
+        raise SystemExit(f"{case} needs {len(fleet[version])} hosts ({', '.join(h['name'] for h in fleet[version])}), "
+                         f"got {len(hosts)}")
+    return [{"name": h["name"], "address": a, "role": h["role"]} for h, a in zip(fleet[version], hosts)]
+
+
+def script_args(version, inv, name):
+    """The arguments of a fleet case's script on one host: the version, the
+    host's name, and every host as name:address:role."""
+    return " ".join([version, name, *(f"{h['name']}:{h['address']}:{h['role']}" for h in inv)])
+
+
+def verify(case, version, host, args=None):
+    ok, out = run_script(host, os.path.join(case_dir(case), "verify.sh"), args or version)
     failures = [l for l in out.splitlines() if l.startswith("FAIL")]
     if not ok and not failures:
         failures = [_tail(out, 20)]
     return {"ok": ok, "failures": failures}
 
 
-def drift(case, host):
-    return run_script(host, os.path.join(case_dir(case), "drift.sh"), "v1")
+def verify_all(case, version, hosts):
+    """verify.sh on every host. Returns the results in the order of hosts; in
+    a fleet case with roles each failure starts with the host's name."""
+    inv = inventory(case, version, hosts)
+    if not inv:
+        return [verify(case, version, h) for h in hosts]
+    out = []
+    for h in inv:
+        v = verify(case, version, h["address"], script_args(version, inv, h["name"]))
+        out.append({"ok": v["ok"], "failures": [f"{h['name']}: {f}" for f in v["failures"]]})
+    return out
+
+
+def drift(case, host, args="v1"):
+    return run_script(host, os.path.join(case_dir(case), "drift.sh"), args)
+
+
+def drift_all(case, hosts):
+    """The hand edits of a case: drift.sh on the host, or in a fleet case with
+    roles on each host that case.json names under "drift". Returns (ok,
+    output, visible): visible is whether verify.sh v1 then fails on every
+    host that was edited."""
+    inv = inventory(case, "v1", hosts)
+    if not inv:
+        ok, out = drift(case, hosts[0])
+        return ok, out, (not verify(case, "v1", hosts[0])["ok"] if ok else None)
+    ok, outs, visible = True, [], True
+    for h in inv:
+        if h["name"] not in case_meta(case)["fleet"]["drift"]:
+            continue
+        args = script_args("v1", inv, h["name"])
+        o, out = drift(case, h["address"], args)
+        outs.append(f"--- {h['name']} ---\n{out}")
+        ok = ok and o
+        visible = visible and o and not verify(case, "v1", h["address"], args)["ok"]
+    return ok, "\n".join(outs), (visible if ok else None)
 
 
 class Scenario:
@@ -96,6 +156,7 @@ class Scenario:
         meta = case_meta(case)
         self.impl_case = meta.get("fleet_of", case)
         self.fleet = "fleet_of" in meta
+        inventory(case, "v1", hosts)  # a fleet case with roles: stop now if the hosts do not fit
 
     def _log(self, name, out):
         if self.logdir:
@@ -105,14 +166,15 @@ class Scenario:
 
     def _step(self, name, kind, version, verify_after=None):
         impl = impl_dir(self.impl_case, self.tool.name, version)
-        r = getattr(self.tool, kind)(impl, self.hosts, self.timeout)
+        inv = inventory(self.case, version, self.hosts)
+        r = getattr(self.tool, kind)(impl, self.hosts, self.timeout, **({"inventory": inv} if inv else {}))
         self._log(name, r["output"])
         step = {"name": name, "kind": kind, "version": version, "ok": r["ok"],
                 "exit": r["exit"], "seconds": round(r["seconds"], 2), "changes": r["changes"]}
         if not r["ok"]:
             step["output_tail"] = _tail(r["output"])
         if verify_after and r["ok"]:
-            results = [verify(self.impl_case, verify_after, h) for h in self.hosts]
+            results = verify_all(self.impl_case, verify_after, self.hosts)
             step["verify"] = {"ok": all(v["ok"] for v in results),
                               "failures": [f for v in results for f in v["failures"]]}
         self.steps.append(step)
@@ -141,16 +203,14 @@ class Scenario:
             self._step("noop_v1", "apply", "v1")
 
     def _single(self):
-        host = self.hosts[0]
         self._step("check_fresh", "check", "v1")
         a = self._step("apply_v1", "apply", "v1", verify_after="v1")
         if not a["ok"]:
             return
         self._step("noop_v1", "apply", "v1")
         clean = self._step("check_clean", "check", "v1")
-        ok, out = drift(self.case, host)
+        ok, out, visible = drift_all(self.case, self.hosts)
         self._log("drift", out)
-        visible = not verify(self.case, "v1", host)["ok"] if ok else None
         self.steps.append({"name": "drift", "kind": "drift", "ok": ok, "visible": visible,
                            **({} if ok else {"output_tail": _tail(out)})})
         if not ok:

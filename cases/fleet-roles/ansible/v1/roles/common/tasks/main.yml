@@ -1,0 +1,50 @@
+- name: Create the ops group
+  ansible.builtin.group:
+    name: ops
+
+# groups replaces the supplementary groups (append is false). useradd gives
+# each account its private group, a 0750 home and no password.
+- name: Create the ops users
+  ansible.builtin.user:
+    name: "{{ item }}"
+    shell: /bin/bash
+    groups: ops
+  loop: "{{ ops_users }}"
+
+# exclusive drops any key not listed. path is given so that --check works
+# before the accounts exist.
+- name: Install the ops users' SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ item }}"
+    path: /home/{{ item }}/.ssh/authorized_keys
+    key: "{{ lookup('ansible.builtin.file', item ~ '.pub') }}"
+    exclusive: true
+  loop: "{{ ops_users }}"
+
+- name: Let the ops group sudo without a password
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/ops
+    content: "%ops ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Write the message of the day
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add the fleet's hosts to /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for host in groups['all'] %}
+      {{ hostvars[host].ansible_host }} {{ host }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"

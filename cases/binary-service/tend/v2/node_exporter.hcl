@@ -33,14 +33,15 @@ download "node_exporter" {
 # tar extracts the binary alone: tend's archive resource extracts everything
 # in the tarball, LICENSE and NOTICE too. The archive's files belong to uid
 # 1001, hence --no-same-owner; tar replaces the file rather than writing into
-# the running binary. A new tarball runs the command again through the trigger;
-# the guard covers what tend cannot see on a file a command wrote, its owner
-# and mode.
+# the running binary. The check holds for this version only, so an upgrade runs
+# the command again.
 exec "node_exporter_binary" {
-  command  = "tar -xzf ${download.node_exporter.path} -C /usr/local/bin --strip-components=1 --no-same-owner ${local.node_exporter_release}/node_exporter"
-  unless   = "test \"$(stat -c '%U:%G %a' /usr/local/bin/node_exporter)\" = 'root:root 755'"
-  undo     = "rm -f /usr/local/bin/node_exporter"
-  triggers = [download.node_exporter]
+  command = "tar -xzf ${download.node_exporter.path} -C /usr/local/bin --strip-components=1 --no-same-owner ${local.node_exporter_release}/node_exporter"
+  unless  = <<-EOT
+    test "$(stat -c '%U:%G %a' /usr/local/bin/node_exporter)" = "root:root 755" &&
+      /usr/local/bin/node_exporter --version | grep -qF "version ${local.node_exporter_version} "
+  EOT
+  undo    = "rm -f /usr/local/bin/node_exporter"
 }
 
 systemd_service "node_exporter" {
@@ -49,6 +50,6 @@ systemd_service "node_exporter" {
     listen_address = local.node_exporter_listen_address
     collectors     = local.node_exporter_collectors
   })
-  triggers   = [exec.node_exporter_binary]
-  depends_on = [user.node_exporter]
+  restarted_by = exec.node_exporter_binary
+  depends_on   = user.node_exporter
 }

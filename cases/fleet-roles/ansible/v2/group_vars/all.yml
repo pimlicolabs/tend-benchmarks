@@ -1,0 +1,5 @@
+# The members of the group ops. Each has a public key in
+# roles/common/files/<name>.pub.
+ops_users:
+  - deploy
+  - carol

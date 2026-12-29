@@ -1,0 +1,8 @@
+bind 127.0.0.1 {{ host.data.ssh_hostname }}
+port 6379
+protected-mode yes
+pidfile /run/redis/redis-server.pid
+logfile /var/log/redis/redis-server.log
+dir /var/lib/redis
+maxmemory {{ host.data.redis_maxmemory }}
+maxmemory-policy allkeys-lru

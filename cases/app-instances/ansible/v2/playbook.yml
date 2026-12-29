@@ -1,0 +1,53 @@
+# A small web service, run several times on one host. The role instance holds
+# everything that belongs to one instance; this file says which there are.
+- name: Web service instances
+  hosts: all
+  gather_facts: false
+  # When one instance fails, the changed ones before it are still restarted:
+  # the next run would find their files in place and not notify again.
+  force_handlers: true
+
+  vars:
+    instances:
+      - name: alpha
+        port: 8081
+        message: Welcome to alpha
+      - name: gamma
+        port: 8093
+        message: Gamma, second edition
+      - name: delta
+        port: 8084
+        message: Delta has just opened
+
+    # Deleted with their service, user and files.
+    former_instances:
+      - beta
+
+  tasks:
+    - name: Create the directory for the instances' env files
+      ansible.builtin.file:
+        path: /etc/instances
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Remove the former instances
+      ansible.builtin.include_role:
+        name: instance
+        tasks_from: remove
+      loop: "{{ former_instances }}"
+      loop_control:
+        loop_var: instance_name
+
+    - name: Set up the instances
+      ansible.builtin.include_role:
+        name: instance
+      vars:
+        instance_name: "{{ instance.name }}"
+        instance_port: "{{ instance.port }}"
+        instance_message: "{{ instance.message }}"
+      loop: "{{ instances }}"
+      loop_control:
+        loop_var: instance
+        label: "{{ instance.name }}"
