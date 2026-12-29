@@ -112,6 +112,7 @@ tbody tr:hover{background:light-dark(#ECE8DF88,#1B1E2188)}
   .col{scroll-snap-align:start}
   .colhead{position:static}
 }
+.notyet{background:var(--panel);border-radius:10px;padding:14px 18px;margin-bottom:18px;max-width:92ch}
 .jump{gap:8px}
 .jump a{border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
 .jump a:hover{background:var(--panel)}

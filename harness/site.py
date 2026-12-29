@@ -214,12 +214,14 @@ def _runs():
 
 def build():
     runs, snapshots = _runs()
-    if not runs:
+    changed = runs and (_git("status", "--porcelain", "cases") or
+                        _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"))
+    if not runs or changed:
         snapshots["current"] = _cases(static.collect(), CASES, _json(os.path.join(ROOT, "notes.json"), {}),
                                       _json(os.path.join(ROOT, "judgements.json"), {}))
-    elif _git("status", "--porcelain", "cases") or \
-            _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"):
-        print("note: cases/ has changed since the newest run; the site shows each run's own cases", file=sys.stderr)
+    if changed:
+        print("note: cases/ has changed since the newest run; the Configs page shows it as it is now, "
+              "the other pages each run's own cases", file=sys.stderr)
     data = {
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "tools": TOOL_NAMES,
