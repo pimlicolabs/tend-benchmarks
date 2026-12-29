@@ -1,4 +1,3 @@
-# The web role: nginx with the fleet site, whose page names the db host.
 from pyinfra import inventory
 from pyinfra.operations import apt, files, server, systemd
 
@@ -38,8 +37,6 @@ site = files.template(
     mode="644",
 )
 
-# A broken config fails the run here, with nginx's own error, and nginx is
-# never asked to reload it.
 server.shell(
     name="Test the nginx config",
     commands=["nginx -t"],

@@ -1,10 +1,8 @@
-# A small web service, run several times on one host. The role instance holds
-# everything that belongs to one instance; this file says which there are.
 - name: Web service instances
   hosts: all
   gather_facts: false
-  # When one instance fails, the changed ones before it are still restarted:
-  # the next run would find their files in place and not notify again.
+  # Otherwise a failure skips the pending restarts, and the next run does not
+  # notify them again.
   force_handlers: true
 
   vars:

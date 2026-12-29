@@ -1,5 +1,3 @@
-# One small web service, run as several instances: each has its own system
-# user, page, env file and systemd unit, all from one function.
 from io import StringIO
 
 from pyinfra.operations import files, server, systemd
@@ -7,7 +5,6 @@ from pyinfra.operations.util import any_changed
 
 
 def instance(name, port, message):
-    """An instance of the web service: serves a page with message on port."""
     account = f"svc-{name}"
     service = f"instance-{name}.service"
 
@@ -17,7 +14,6 @@ def instance(name, port, message):
         system=True,
     )
 
-    # ensure_home=False: /nonexistent is only the passwd field, never a directory.
     server.user(
         name=f"Create the {account} user",
         user=account,
@@ -36,7 +32,6 @@ def instance(name, port, message):
         mode="755",
     )
 
-    # http.server reads the page for every request: no restart for a new one.
     files.put(
         name=f"Write the page of {name}",
         src=StringIO(f"{message}\n"),
@@ -55,7 +50,6 @@ def instance(name, port, message):
         mode="644",
     )
 
-    # name= is the operation's own name, hence instance in the template.
     unit = files.template(
         name=f"Write {service}",
         src="templates/instance.service.j2",
@@ -63,11 +57,10 @@ def instance(name, port, message):
         user="root",
         group="root",
         mode="644",
+        # Not name=, which is the operation's own.
         instance=name,
     )
 
-    # http.server has no reload; systemd rereads a changed unit first.
-    # running=True is the default: a stopped service is started instead.
     systemd.service(
         name=f"Restart {service}",
         service=service,

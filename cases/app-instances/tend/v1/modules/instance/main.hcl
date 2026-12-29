@@ -1,6 +1,3 @@
-# One instance: a page in /srv/<name>, served on its port by its own user.
-# The caller manages /etc/instances, where the env files of all instances are.
-
 variable "name" {
   type = string
 }
@@ -34,6 +31,7 @@ file "page" {
   content = "${var.message}\n"
 }
 
+# The caller manages /etc/instances, which all instances share.
 file "env" {
   path    = "/etc/instances/${var.name}.env"
   content = "PORT=${var.port}\n"

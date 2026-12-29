@@ -1,7 +1,3 @@
-# PostgreSQL 16 from Ubuntu's archive, in the cluster 16/main the package
-# creates: a conf.d drop-in (restart), pg_hba.conf (reload), and a role and
-# a database for the application.
-
 provider "postgres" {}
 
 apt_package "postgresql" {
@@ -19,7 +15,6 @@ file "postgresql_conf" {
   depends_on = apt_package.postgresql
 }
 
-# The application's rule, after the distribution's.
 file_line "pg_hba" {
   path       = "/etc/postgresql/16/main/pg_hba.conf"
   line       = "host appdb app 10.0.0.0/8 scram-sha-256"

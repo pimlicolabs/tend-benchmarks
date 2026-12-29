@@ -2,8 +2,6 @@
   ansible.builtin.group:
     name: ops
 
-# groups replaces the supplementary groups (append is false). useradd gives
-# each account its private group, a 0750 home and no password.
 - name: Create the ops users
   ansible.builtin.user:
     name: "{{ item }}"
@@ -11,11 +9,10 @@
     groups: ops
   loop: "{{ ops_users }}"
 
-# exclusive drops any key not listed. path is given so that --check works
-# before the accounts exist.
 - name: Install the ops users' SSH keys
   ansible.posix.authorized_key:
     user: "{{ item }}"
+    # Given so that --check works before the accounts exist.
     path: /home/{{ item }}/.ssh/authorized_keys
     key: "{{ lookup('ansible.builtin.file', item ~ '.pub') }}"
     exclusive: true

@@ -1,7 +1,3 @@
-# One static site on Ubuntu's nginx: a vhost rendered from a template and
-# enabled by a symlink, the package's default site disabled, and the static
-# files under /var/www/bench. A config change is tested with nginx -t before
-# nginx is reloaded.
 from pyinfra.operations import apt, files, server, systemd
 from pyinfra.operations.util import any_changed
 
@@ -30,7 +26,6 @@ for filename in ["health", "index.html"]:
         mode="644",
     )
 
-# The site is launched: crawlers are no longer kept out.
 files.file(
     name="Remove robots.txt",
     path="/var/www/bench/robots.txt",
@@ -62,16 +57,12 @@ default_link = files.link(
 
 config_changed = any_changed(vhost, vhost_link, default_link)
 
-# A broken config fails the run here, with nginx's own error, and nginx is
-# never asked to reload it.
 server.shell(
     name="Test the nginx config",
     commands=["nginx -t"],
     _if=config_changed,
 )
 
-# running=True is the default: a stopped nginx is started onto the new config
-# instead (its unit runs nginx -t before it starts nginx).
 systemd.service(
     name="Reload nginx",
     service="nginx",

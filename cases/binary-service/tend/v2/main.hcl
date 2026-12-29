@@ -1,6 +1,3 @@
-# Prometheus node_exporter from its pinned release tarball, run by a system
-# user under systemd and restarted when the binary or the unit changes.
-
 locals {
   node_exporter_version = "1.13.1"
   # The linux-amd64 line of the release's sha256sums.txt.
@@ -22,19 +19,14 @@ directory "node_exporter_release" {
   path = "/opt/node_exporter"
 }
 
-# Each version has its own path: on an upgrade the new tarball is fetched and
-# verified, and the old one deleted.
 download "node_exporter" {
   url    = "https://github.com/prometheus/node_exporter/releases/download/v${local.node_exporter_version}/${local.node_exporter_release}.tar.gz"
   path   = "${directory.node_exporter_release.path}/${local.node_exporter_release}.tar.gz"
   sha256 = local.node_exporter_sha256
 }
 
-# tar extracts the binary alone: tend's archive resource extracts everything
-# in the tarball, LICENSE and NOTICE too. The archive's files belong to uid
-# 1001, hence --no-same-owner; tar replaces the file rather than writing into
-# the running binary. The check holds for this version only, so an upgrade runs
-# the command again.
+# tend's archive resource would extract the whole tarball, LICENSE and NOTICE
+# too. Its files belong to uid 1001, hence --no-same-owner.
 exec "node_exporter_binary" {
   command = "tar -xzf ${download.node_exporter.path} -C /usr/local/bin --strip-components=1 --no-same-owner ${local.node_exporter_release}/node_exporter"
   unless  = <<-EOT

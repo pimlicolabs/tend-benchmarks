@@ -1,5 +1,3 @@
-# Prometheus node_exporter from its pinned release tarball, run by a system
-# user under systemd and restarted when the binary or the unit changes.
 from pyinfra.operations import files, server, systemd
 from pyinfra.operations.util import any_changed
 
@@ -19,7 +17,6 @@ server.group(
     system=True,
 )
 
-# ensure_home=False: /nonexistent is only the passwd field, never a directory.
 server.user(
     name="Create the node_exporter user",
     user="node_exporter",
@@ -38,8 +35,6 @@ files.directory(
     mode="755",
 )
 
-# Each version has its own path, so the tarball on disk says which version is
-# installed: a new version is downloaded (and checked) once, then left alone.
 tarball = files.download(
     name=f"Download node_exporter {VERSION}",
     src=f"https://github.com/prometheus/node_exporter/releases/download/v{VERSION}/{RELEASE}.tar.gz",
@@ -50,9 +45,8 @@ tarball = files.download(
     mode="644",
 )
 
-# files.unarchive extracts a whole archive into a directory; only the binary is
-# wanted here. tar replaces the file rather than writing into the running
-# binary, and --no-same-owner keeps it from belonging to the archive's uid 1001.
+# files.unarchive would extract the whole tarball. Its files belong to uid 1001,
+# hence --no-same-owner.
 binary = server.shell(
     name="Extract the node_exporter binary",
     commands=[
@@ -81,8 +75,6 @@ unit = files.template(
     collectors=COLLECTORS,
 )
 
-# node_exporter has no reload; systemd rereads a changed unit first.
-# running=True is the default: a stopped service is started instead.
 systemd.service(
     name="Restart node_exporter",
     service="node_exporter",

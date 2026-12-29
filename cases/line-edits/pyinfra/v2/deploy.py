@@ -1,5 +1,3 @@
-# Lines and a block of our own in files the distribution owns: the rest of
-# each file is left as the image has it.
 from pyinfra.operations import files
 
 files.block(
@@ -11,7 +9,6 @@ files.block(
     ],
 )
 
-# pam_env reads KEY=VALUE lines, not shell syntax: no quotes, no export.
 files.line(
     name="Set APP_ENV for login sessions",
     path="/etc/environment",

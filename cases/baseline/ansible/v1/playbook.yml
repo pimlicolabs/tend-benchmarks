@@ -1,13 +1,9 @@
-# The first things done to a new server: the timezone, a few packages, a
-# message of the day, and a cap on the journal's disk usage.
 - name: Baseline server setup
   hosts: all
   vars:
     server_role: web
 
   tasks:
-    # timedatectl sets the /etc/localtime link; the module also keeps
-    # Ubuntu's /etc/timezone in step, which timedatectl leaves alone.
     - name: Set the timezone
       community.general.timezone:
         name: Europe/Berlin
@@ -51,7 +47,6 @@
       notify: Restart journald
 
   handlers:
-    # journald has no reload: a changed drop-in takes a restart.
     - name: Restart journald
       ansible.builtin.service:
         name: systemd-journald

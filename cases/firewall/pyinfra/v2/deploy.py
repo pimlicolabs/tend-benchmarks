@@ -1,25 +1,22 @@
-# Host firewall with ufw: incoming traffic denied except the ports below,
-# outgoing allowed. pyinfra has no ufw operation, so each setting is a ufw
-# command, run only when ufw's current state differs from what is declared.
 from pyinfra import host
 from pyinfra.facts.files import FileContents
 from pyinfra.facts.server import Command
 from pyinfra.operations import apt, server
 
-# Arguments of `ufw default`, and the line each saves in /etc/default/ufw.
+# pyinfra has no ufw operation. These are arguments of `ufw default`, and the
+# line that each saves in /etc/default/ufw.
 DEFAULTS = {
     "deny incoming": 'DEFAULT_INPUT_POLICY="DROP"',
     "allow outgoing": 'DEFAULT_OUTPUT_POLICY="ACCEPT"',
 }
 
-# Arguments of `ufw`, written as `ufw show added` lists them.
+# Written as `ufw show added` lists them.
 RULES = [
     "allow 22/tcp",
     "allow 443/tcp",
     "allow from 10.0.0.0/8 to any port 8443 proto tcp",
 ]
 
-# Rules an earlier version added: ufw keeps them until they are deleted.
 REMOVED_RULES = [
     "allow 80/tcp",
 ]
@@ -52,8 +49,7 @@ for rule in REMOVED_RULES:
             commands=[f"ufw delete {rule}"],
         )
 
-# Enabled once the rules are in: incoming is denied by default, so enabling
-# before the ssh rule exists would refuse every new ssh connection.
+# Last: turned on before the ssh rule, ufw would refuse new ssh connections.
 if not host.get_fact(Command, "ufw status").startswith("Status: active"):
     server.shell(
         name="Enable ufw now and at boot",

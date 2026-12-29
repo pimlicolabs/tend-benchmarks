@@ -1,6 +1,3 @@
-# Host firewall with ufw: incoming traffic denied except the ports below,
-# outgoing allowed. ufw keeps its own rule set, so a rule dropped from this
-# play stays open until a task deletes it.
 - name: ufw firewall
   hosts: all
   gather_facts: false
@@ -42,8 +39,7 @@
         proto: tcp
         delete: true
 
-    # Only once the ssh rule is in: with incoming denied, enabling ufw first
-    # would refuse every new ssh connection.
+    # Last: turned on before the ssh rule, ufw would refuse new ssh connections.
     - name: Enable ufw now and at boot
       community.general.ufw:
         state: enabled

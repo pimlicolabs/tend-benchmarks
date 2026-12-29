@@ -1,6 +1,3 @@
-# Host firewall with ufw: incoming traffic denied except the ports below,
-# outgoing allowed.
-
 apt_package "ufw" {
   name = "ufw"
 }
@@ -11,8 +8,8 @@ firewall_port "public" {
   depends_on = apt_package.ufw
 }
 
-# ufw's default policies. The firewall resource takes any refusal of incoming
-# traffic, REJECT too, and leaves outgoing traffic alone.
+# The firewall resource accepts REJECT for incoming traffic too, and leaves the
+# outgoing policy alone.
 file_line "ufw_policy" {
   for_each = {
     INPUT  = "DROP"
@@ -24,7 +21,7 @@ file_line "ufw_policy" {
   depends_on = apt_package.ufw
 }
 
-# Turned on once the rules are in, ssh's among them.
+# Last: turned on before the ssh rule, ufw would refuse new ssh connections.
 firewall "host" {
   triggered_by = file_line.ufw_policy
   depends_on   = firewall_port.public

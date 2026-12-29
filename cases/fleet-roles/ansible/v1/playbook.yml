@@ -1,5 +1,3 @@
-# The bench fleet: what every host gets, then what its role adds. The hosts,
-# their addresses and their roles come from hosts.json (inventory.py).
 - name: Configure every host
   hosts: all
   gather_facts: false

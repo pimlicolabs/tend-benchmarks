@@ -1,21 +1,16 @@
-# Docker Engine from Docker's own apt repository, a deploy user who may use
-# Docker, and the whoami app as a compose project. Docker keeps the app
-# running and brings it back after a reboot (restart: unless-stopped, and
-# docker.service is enabled).
 - name: Docker Engine and a compose app
   hosts: all
 
   vars:
     whoami_image: traefik/whoami:v1.10.4
     whoami_port: 8080
-    # Facts name the architecture the way the kernel does, apt the way dpkg does.
+    # Facts name the architecture as the kernel does, apt as dpkg does.
     dpkg_architectures:
       x86_64: amd64
       aarch64: arm64
 
   tasks:
-    # Pinned: the key in files/ is the one Docker publishes, fingerprint
-    # 9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88.
+    # Fingerprint 9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88.
     - name: Install Docker's apt signing key
       ansible.builtin.copy:
         src: docker.asc
@@ -34,8 +29,6 @@
         signed_by: /etc/apt/keyrings/docker.asc
       register: docker_repo
 
-    # deb822_repository does not refresh the package lists: refresh them
-    # here when the repository was added or changed.
     - name: Install Docker Engine
       ansible.builtin.apt:
         name:
@@ -44,6 +37,7 @@
           - containerd.io
           - docker-compose-plugin
         state: present
+        # deb822_repository does not refresh the package lists.
         update_cache: "{{ docker_repo is changed }}"
 
     - name: Start Docker and enable it at boot
@@ -78,9 +72,6 @@
         group: root
         mode: "0644"
 
-    # docker compose up: compose recreates the container when the file
-    # changed, starts the project when it is down, and otherwise leaves it
-    # alone.
     - name: Bring the whoami project up
       community.docker.docker_compose_v2:
         project_src: /opt/whoami

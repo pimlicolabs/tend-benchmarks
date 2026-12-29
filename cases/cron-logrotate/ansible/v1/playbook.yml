@@ -1,5 +1,3 @@
-# A nightly backup of /etc and an hourly /tmp cleanup run by cron, and the
-# application's log directory with its logrotate policy.
 - name: Scheduled jobs and log rotation
   hosts: all
   gather_facts: false
@@ -13,11 +11,10 @@
         group: root
         mode: "0755"
 
-    # Each job gets its own file in /etc/cron.d, which cron re-reads when it
-    # changes. No dot in the file name, or cron ignores the file.
     - name: Back up /etc every night
       ansible.builtin.cron:
         name: backup-etc
+        # In /etc/cron.d, where cron ignores names with a dot.
         cron_file: backup-etc
         user: root
         minute: "30"
@@ -40,7 +37,6 @@
         group: adm
         mode: "0750"
 
-    # logrotate has no daemon: logrotate.timer reads the policy on each run.
     - name: Rotate the application's logs
       ansible.builtin.copy:
         dest: /etc/logrotate.d/bench-app

@@ -1,13 +1,10 @@
-# One static site on Ubuntu's nginx: a templated vhost enabled by a symlink,
-# the package's default site disabled. Every config change is tested with
-# nginx -t before nginx is reloaded.
 - name: nginx static site
   hosts: all
   gather_facts: false
 
   vars:
     server_name: bench.example.com
-    # "port" is a reserved name in Ansible
+    # "port" is a reserved name in Ansible.
     listen_port: 80
 
   tasks:
@@ -59,7 +56,6 @@
         state: absent
       notify: Reload nginx
 
-    # The unit runs nginx -t before it starts nginx.
     - name: Start nginx and enable it at boot
       ansible.builtin.systemd_service:
         name: nginx
@@ -67,8 +63,7 @@
         enabled: true
 
   handlers:
-    # Handlers run in the order listed here. A broken config fails the run at
-    # the test, with nginx's own error, and nginx is never asked to reload it.
+    # Handlers run in this order: a config that fails the test is not reloaded.
     - name: Test the nginx config
       ansible.builtin.command: nginx -t
       changed_when: false

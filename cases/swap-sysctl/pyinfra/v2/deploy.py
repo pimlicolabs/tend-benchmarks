@@ -1,6 +1,3 @@
-# Kernel and resource tuning for a new server: a swap file that is active now
-# and at boot, kernel parameters set in the running kernel and persisted, and
-# an open-files limit for every login.
 from pyinfra import host
 from pyinfra.facts.files import File, FindInFile
 from pyinfra.operations import files, server
@@ -15,9 +12,8 @@ SYSCTL = {
 
 NOFILE = 131072
 
-# pyinfra has no swap operation. The file is created and formatted only when
-# it is missing: mkswap on a swap file in use would destroy what is swapped
-# out. Only root may read it, since it will hold memory.
+# pyinfra has no swap operation. Only when the file is missing: mkswap on swap
+# in use would destroy what is swapped out.
 if not host.get_fact(File, path=SWAPFILE):
     server.shell(
         name="Create the swap file",
@@ -51,8 +47,6 @@ files.template(
     sysctl=SYSCTL,
 )
 
-# Compared with the running kernel on every run, so a value changed by hand is
-# set back even when the file above is unchanged.
 for key, value in SYSCTL.items():
     server.sysctl(
         name=f"Set {key} in the running kernel",
@@ -60,8 +54,7 @@ for key, value in SYSCTL.items():
         value=value,
     )
 
-# pam_limits reads this at the start of every session. The * wildcard does not
-# match root, which needs its own lines.
+# root has lines of its own: the * wildcard does not match it.
 files.template(
     name="Raise the open-files limit for every user",
     src="templates/limits.conf.j2",

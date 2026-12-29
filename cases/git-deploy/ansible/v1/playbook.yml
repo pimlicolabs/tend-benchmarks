@@ -1,14 +1,9 @@
-# Spoon-Knife deployed straight from its git repository: the checkout belongs
-# to the app user, the build runs as that user whenever the checked-out
-# commit changes, and the service is restarted after every build and every
-# change to its unit.
 - name: App deployed from git
   hosts: all
   gather_facts: false
 
   vars:
     app_repo: https://github.com/octocat/Spoon-Knife
-    # A branch, followed on every run, or a full commit id to pin.
     app_version: main
     app_port: 8000
 
@@ -23,14 +18,13 @@
         name: app
         system: true
 
-    # The home is the checkout, so useradd must not create it: skeleton files
-    # would make it non-empty, and the clone would fail.
     - name: Create the app user
       ansible.builtin.user:
         name: app
         group: app
         system: true
         home: /srv/app
+        # The home is the checkout: files from /etc/skel would make the clone fail.
         create_home: false
         shell: /usr/sbin/nologin
 
@@ -42,14 +36,10 @@
         group: app
         mode: "0755"
 
-    # As app, so that the checkout belongs to it: root's git refuses to work
-    # in a repository owned by another user. app's home is the checkout, so
-    # Ansible's temporary files go to /tmp instead of ~/.ansible/tmp. Ubuntu's
-    # pam_umask gives app umask 0002 (a user private group), so the checkout
-    # and the build set 022 for 0644 files.
     - name: Deploy the code as app
       become_user: app
       vars:
+        # Not ~/.ansible/tmp: app's home is the checkout.
         ansible_remote_tmp: /tmp
       block:
         - name: Check out the app
@@ -57,6 +47,7 @@
             repo: "{{ app_repo }}"
             dest: /srv/app
             version: "{{ app_version }}"
+            # Ubuntu's pam_umask gives app 0002.
             umask: "0022"
           register: checkout
 
@@ -65,7 +56,6 @@
             path: /srv/app/REVISION
           register: revision
 
-        # Stands in for a real build such as npm ci && npm run build.
         - name: Build the app
           ansible.builtin.shell:
             cmd: |
@@ -91,7 +81,6 @@
         enabled: true
 
   handlers:
-    # http.server has no reload. The daemon-reload picks up a changed unit.
     - name: Restart spoon
       ansible.builtin.systemd_service:
         name: spoon
