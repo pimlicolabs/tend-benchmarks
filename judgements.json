@@ -114,7 +114,7 @@
   "nginx-site": {
     "tend": {
       "score": 4,
-      "rationale": "The package, document root, static files, vhost, link, disabled default site and service are resources ordered by references and depends_on, and robots.txt is removed in v2 by leaving the set. The default site is declared absent, which v1 and v2 need alike since the package creates it. The reload is an exec of nginx -t and systemctl reload, with a trigger from three resources and a dense guard that compares mtimes with the time systemd last saw the unit change. The tool has a reload trigger on services, but it does not fire in the run that starts managing one and has no config test, so the command fills a gap. One guarded command with a hand-wired trigger is a 4."
+      "rationale": "The package, the directory, the static files over a set (v2 deletes `robots.txt` by taking it out of the set), the vhost from a template, its symlink and the service are end state, and v2 edits values only. Two seams. The package's default site is removed by a `symlink` with `absent = true`: an explicit absence, which every tool has to write here because the package made the link, not the config. And `nginx -t` is an `exec`, triggered by the vhost and both symlinks, which the service names in `reloaded_by`: a shell command and a trigger chain wired by hand. tend's `file` has a `validate` hook, but that checks one file and a vhost is valid only inside nginx's whole config, so the command is a gap of the tool. Its guard is the command itself (`nginx -t -q`), it changes nothing on the host, and the reload is the service resource's own."
     },
     "ansible": {
       "score": 4,

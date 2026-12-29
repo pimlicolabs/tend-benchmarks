@@ -18,7 +18,7 @@ file "vhost" {
     server_name = "app.example.com"
     port        = 8080
   })
-  depends_on = [apt_package.nginx]
+  depends_on = apt_package.nginx
 }
 
 symlink "vhost" {
@@ -30,26 +30,20 @@ symlink "vhost" {
 symlink "default_site" {
   path       = "/etc/nginx/sites-enabled/default"
   absent     = true
-  depends_on = [apt_package.nginx]
+  depends_on = apt_package.nginx
+}
+
+# nginx has to accept its complete config, of which the vhost is only a part,
+# before it is reloaded or started. When it does not, the run fails with
+# nginx's own error, and nginx keeps serving the previous config.
+exec "nginx_test" {
+  command      = "nginx -t"
+  unless       = "nginx -t -q"
+  triggered_by = [file.vhost, symlink.vhost, symlink.default_site]
+  irreversible = true
 }
 
 systemd_service "nginx" {
-  name       = "nginx"
-  depends_on = [apt_package.nginx]
-}
-
-# nginx -t comes first, so a broken config fails the run with nginx's own
-# error and is never reloaded: nginx keeps serving the previous one.
-#
-# Not trigger_action = "reload" on the service: tend fires no triggers in the
-# run that starts managing a service, and the package has already started nginx
-# on its default site by then. The guard compares the sites with the time
-# systemd last saw nginx start or reload, so a reload that is still due, as
-# after a failed nginx -t, is made by the next run.
-exec "nginx_reload" {
-  command      = "nginx -t && systemctl reload nginx"
-  unless       = "systemctl is-active -q nginx && ! find /etc/nginx/sites-* -newermt \"$(systemctl show nginx -P StateChangeTimestamp --timestamp=us+utc)\" | grep -q ."
-  triggered_by = [file.vhost, symlink.vhost, symlink.default_site]
-  depends_on   = [systemd_service.nginx]
-  irreversible = true
+  name        = "nginx"
+  reloaded_by = exec.nginx_test
 }
