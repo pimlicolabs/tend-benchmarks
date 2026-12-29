@@ -16,7 +16,7 @@
   "binary-service": {
     "tend": {
       "score": 4,
-      "rationale": "The user, directory, checksummed download and the unit with its service are resources, references give most of the order, and the old tarball disappears because its path leaves the config. The binary itself, the centre of the case, is one exec running tar, with a guard that re-implements owner, mode and version checks, an undo command, and a version passed through env to keep the exec's identity across upgrades. The tool has an archive type, but it extracts everything and nothing installs a single member as a regular file, so this is a missing primitive. The restart is a triggered_by from that exec. One guarded command and a hand-wired trigger make a 4, at the low end because the guard is intricate."
+      "rationale": "The user, the directory, the pinned `download` (the checksum is the resource's own, and v2's new path deletes the old tarball without a removal step) and the `systemd_service` with its unit from a template are end state; v2 edits only the locals. The binary is installed by an `exec`: `tar` extracts one member into `/usr/local/bin`, with an `unless` that tests owner, mode and the version the binary prints, and an `undo`. tend has no resource for this (`archive` extracts the whole tarball into a directory, and nothing installs a file from another path on the host), so it is a gap of the tool; the guard still re-implements by hand what a resource would compare. The restart onto a new binary is `restarted_by` on the service, a reference and no step. One guarded shell command in the middle of a state that is otherwise declared."
     },
     "ansible": {
       "score": 4,

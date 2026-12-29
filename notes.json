@@ -122,21 +122,17 @@
       "attempts": 1,
       "gaps": [
         {
-          "missing": "Extracting one file of an archive. tend's archive resource extracts every entry of the tarball into a directory; it has no member filter, and the spec wants the binary alone in /usr/local/bin, as a regular file (LICENSE and NOTICE may not land there, and a symlink into an extracted tree is not accepted).",
-          "workaround": "A download resource with sha256, then exec \"node_exporter_binary\" running `tar -xzf` on the one member, triggered by the download, with a guard on the binary's owner, mode and version and `undo = rm -f`. Where a symlink will do, download + archive + symlink need no exec."
+          "missing": "Extracting one file of an archive. tend's archive resource extracts every entry of the tarball into a directory; it has no member filter, and the spec wants the binary alone in /usr/local/bin, as a regular file. Tried with tend main 18e28fc: extracted there with strip_components = 1, it leaves LICENSE and NOTICE beside the binary.",
+          "workaround": "A download resource with sha256, then exec \"node_exporter_binary\" running `tar -xzf` on the one member, with a guard on the binary's owner, mode and version and `undo = rm -f`. Where a symlink will do, or where the unit may run the binary from the extracted directory, download + archive need no exec."
         },
         {
-          "missing": "A way to manage the owner and mode of a file that a command produced, or to copy a file that is already on the host. A tend `file` takes its content from the controller, and without content it is an empty file.",
-          "workaround": "The exec guard checks them with `stat -c '%U:%G %a'`. A `creates` guard cannot see the drift's chmod 0700, so the repair's start would fail with 203/EXEC."
-        },
-        {
-          "missing": "A trigger that survives a failed apply. When the triggered command fails, the next plan no longer knows that it has to run.",
-          "workaround": "The guard also checks the installed version, passed through `env` so that the guard's text, by which tend identifies the exec, stays the same across upgrades."
+          "missing": "A way to manage the owner and mode of a file that a command produced, or to copy a file that is already on the host. A tend `file` takes its content from the controller (18e28fc refuses `source`), and without content it is an empty file.",
+          "workaround": "The exec's guard checks them with `stat -c '%U:%G %a'`. A `creates` guard cannot see the drift's chmod 0700, so the repair's start would fail with 203/EXEC."
         }
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "The tarball is a download resource whose path carries the version, so an upgrade fetches and verifies the new one and deletes the old one without a removal step. The binary is one exec: tar extracts the single member over the old file. The `unless` guard states what the command must leave: owner root:root, mode 0755 and the pinned version, as `node_exporter --version` prints it. So an upgrade whose extraction failed is tried again by the next apply. A new tarball also runs the command through `triggered_by`. The service is triggered by that exec.\n\nThe version is passed to the guard through `env`. tend identifies an exec by the text of its guard: a version in the text would make each upgrade a replace, whose undo of the old exec runs last and deletes the new binary.\n\nThe archive resource was checked again on this tend main and still does not fit: it has no member filter. Extracted into /usr/local/bin it would leave LICENSE and NOTICE there; extracted under /opt/node_exporter it would still need an exec to copy the binary out, since the spec rules out a symlink. That is one resource more and no exec less.\n\nPitfalls: (1) the guard does not compare the content, so a binary replaced by hand that reports the same version and has the right owner and mode is not noticed. (2) When the unit has its own change and a trigger fires in the same apply, tend acts on the service twice: two restarts in apply_v2, a start then a restart in drift_fix. The config cannot avoid it.\n\nAlso tested beyond the scenario: tar failing halfway through the upgrade, a downgrade from v2 to v1, a reboot, and replacing this config with another one, which deleted the service, binary, tarball, directory and user in one apply (that last one with the guard before the review's change).\n\nDev-droplet scenario against tend main 195d639, on the final code, seconds (changes): check_fresh 1.7 s (5), apply_v1 2.8 s (5), noop_v1 1.2 s (0), check_clean 1.0 s (0), drift_check 1.3 s (2), drift_fix 1.6 s (2), apply_v2 2.5 s (3), noop_v2 1.1 s (0). Static: 51 lines, 5 resources, 1 exec, 8 lines changed for v2.",
+      "notes": "The tarball is a download resource whose path carries the version, so an upgrade fetches and verifies the new one and deletes the old one without a removal step. The binary is one exec: tar extracts the single member over the old file. Its `unless` states what the command must leave: owner root:root, mode 0755 and the pinned version, as `node_exporter --version` prints it. A new version makes the guard fail, so the plan of v2 says that the exec runs its command. The service has the exec in restarted_by.\n\nChanged for tend main 18e28fc. The config for 195d639 was refused: `triggered_by` on a systemd_service is an error now, which asks for reloaded_by or restarted_by. The guard is simpler too. An exec is known by its name in the config, no longer by the text of its guard, so the version stands in the guard itself and no longer comes in through `env`. And the exec needs no `triggered_by` on the download, since the guard already covers a new version.\n\nThe archive resource still does not fit, see the gaps. Extracted under /opt/node_exporter it would need an exec to copy the binary out, since the spec rules out a symlink: one resource more and no exec less.\n\nOne pitfall of the version for 195d639 is gone: the service acts once per apply. The journal shows one restart in apply_v2 and one start in drift_fix, where it was two restarts, and a start and a restart. One is left: the guard does not compare the content, so a binary replaced by hand that reports the same version and has the right owner and mode is not noticed.\n\nAlso tested beyond the scenario: tar failing in the upgrade (the old binary kept running, and the next apply extracted 1.13.1 and passed verify), v2 back to v1, a wrong checksum (the apply fails at the download; the binary, the service and /opt/node_exporter stay as they were), the binary replaced by hand with 1.12.1 (seen and repaired), a reboot, and replacing this config with another one, which deleted the service, binary, tarball, directory and user in one apply.\n\nDev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.6 s (5), apply_v1 2.6 s (5), noop_v1 1.1 s (0), check_clean 1.0 s (0), drift_check 1.1 s (2), drift_fix 1.9 s (2), apply_v2 3.0 s (3), noop_v2 1.1 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 52 lines, 5 resources, 1 exec, 8 lines changed for v2.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
@@ -148,23 +144,21 @@
         "idempotent_v2": true
       },
       "review": [
-        "Fixed: an upgrade that failed at the extraction was never tried again. With tar failing once during apply_v2, the next apply wrote the new unit, deleted the 1.12.1 tarball and succeeded, and the plan then said \"No changes\" while 1.12.1 kept running. The trigger was spent and the guard looked only at owner and mode. The guard now also checks `node_exporter --version` against the pinned version. After the same failure, the second apply installs 1.13.1, verify passes and the next plan is empty.",
-        "The version reaches the guard through `env`, not in its text. tend identifies an exec by the guard's text: with the version written into it, every upgrade is a replace, and the old exec's undo (`rm -f` on the binary) runs after the new command and deletes the new binary. That was tried and seen on the droplet. A comment in the config says so.",
-        "The rest is right as it was: checksum before use, ownership, removal of the old tarball, the order after drift, and the restart onto the new inode. The rename to `triggered_by` is right in both versions.",
-        "When the unit has its own change and the binary triggers it in the same apply, node_exporter restarts twice. The config cannot avoid it; reported as a tend bug.",
-        "Also tested: v2 back to v1 (the downgrade reinstalls 1.12.1) and a reboot (verify passes, the plan is empty)."
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The exec is justified: tend has no resource that takes one file out of an archive, and pyinfra runs the same tar command. Its guard states the owner, the mode and the version; the other two repair owner and mode as well.",
+        "Taking the trigger from the download away is right: the guard names the version, so an upgrade and a failed extraction are both seen without it.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {
@@ -231,7 +225,7 @@
         "None blocking. It uses server.group/server.user (system, ensure_home=False), files.directory, files.download with sha256sum and mode, and one server.shell tar (--strip-components=1 --no-same-owner) with _if=tarball.did_change. files.file enforces root:root 0755 and repairs the chmod drift. files.template writes the unit, a restart op runs with _if=any_changed(binary, unit) and daemon_reload=True, then a start/enable op. v2 adds files.file present=False for the 1.12.1 tarball.",
         "The server.shell escape hatch is justified. I checked the 3.11.3 source. files.unarchive extracts a whole archive into an existing directory, can only be guarded by creates=, and recursively chowns dest. It cannot select a member, because extra_opts go before -f/-C, so a member name there extracts into the cwd. The whole-archive layout would still need a shell to install the binary: files.copy with overwrite=True copies on every run, and files.link would make a symlink, which the spec forbids.",
         "files.download moves the file to dest before the sha256 check. On a mismatch the bad tarball stays at dest and the run fails before extraction, so the binary is untouched (the implementer tested this). This is a tool property that still meets the spec.",
-        "Tool property: extraction is keyed only on the download changing, so a tar failure after a successful download would not be retried. If the binary were deleted by hand, files.file would touch an empty file. Both are outside the spec; tend's trigger shares the first, and Ansible's handler has the analogous weakness for the restart."
+        "Tool property: extraction is keyed only on the download changing, so a tar failure after a successful download would not be retried. If the binary were deleted by hand, files.file would touch an empty file. Both are outside the spec. Ansible's handler has the analogous weakness for the restart; tend tries a failed extraction again."
       ],
       "equivalent": true,
       "idiomatic": true,
