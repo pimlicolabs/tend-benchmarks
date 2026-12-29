@@ -1,0 +1,29 @@
+# Deletes one instance, whole. Takes instance_name.
+- name: Look for the systemd unit instance-{{ instance_name }}
+  ansible.builtin.stat:
+    path: /etc/systemd/system/instance-{{ instance_name }}.service
+  register: instance_unit
+
+# systemd_service fails for a unit that does not exist.
+- name: Stop and disable instance-{{ instance_name }}
+  ansible.builtin.systemd_service:
+    name: instance-{{ instance_name }}
+    state: stopped
+    enabled: false
+  when: instance_unit.stat.exists
+
+- name: Delete the files of {{ instance_name }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/instance-{{ instance_name }}.service
+    - /etc/instances/{{ instance_name }}.env
+    - /srv/{{ instance_name }}
+  notify: Reload systemd
+
+# userdel deletes the user's own group with it.
+- name: Delete the user svc-{{ instance_name }}
+  ansible.builtin.user:
+    name: svc-{{ instance_name }}
+    state: absent

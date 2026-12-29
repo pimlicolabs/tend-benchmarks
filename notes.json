@@ -1,4 +1,146 @@
 {
+  "app-instances": {
+    "tend": {
+      "attempts": 1,
+      "gaps": [],
+      "limitations": [
+        "The plan of the change shows the new line of the unit only as a new unit_sha256 for each service, not as text: tend prints a text diff for a file, but not for a systemd_service's unit_file. The apply is not affected."
+      ],
+      "spec_changes": [],
+      "notes": "An instance is a module, modules/instance, with three typed variables: name, port and message. It holds a user, a directory, the page, the env file and a systemd_service whose unit is one template next to it. instances.hcl calls it once, with for_each over a map of the instances. /etc/instances belongs to no instance: the config declares it, and the call's depends_on puts every instance after it.\n\nThe service is restarted by its env file (restarted_by = file.env) and by its own unit file, which tend does by itself. The page is only in depends_on: it is there before the service starts, and a new page restarts nothing.\n\nv2 is two edits: the map in instances.hcl (beta taken out, gamma changed, delta added) and the line Restart=always in the template. Nothing is written to remove beta: a key that leaves for_each takes its copy of the module off the host, the service first and the user last. The svc- groups are not declared: tend's user makes the group of its name and deletes it with the user.\n\nSeen in the journal during the change: alpha and gamma restarted once each, although gamma's unit and env file both changed; beta stopped once.\n\nAlso tested beyond the scenario, on tend 18e28fc: a new message alone restarts nothing; a new port for one instance restarts only that one; v2 back to v1 and v2 again; beta removed with a stray file in /srv/beta and its service killed and failed; on v2, a unit edited by hand, a disabled service, a page with another owner and a stopped service, all repaired by one apply; a reboot; an empty config, which removes everything.\n\nDev-droplet scenario against tend main 18e28fc, on the final code, seconds (changes): check_fresh 1.7 s (16), apply_v1 4.9 s (16), noop_v1 1.1 s (0), check_clean 1.1 s (0), drift_check 1.1 s (2), drift_fix 1.6 s (2), apply_v2 5.0 s (14), noop_v2 1.1 s (0). Static: 68 lines (57 HCL, 11 template), 6 resources, 0 execs, 5 lines changed for v2, 0 removal steps.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Nothing to fix; the code is as the author left it. The reuse is real: everything the spec lists under 'An instance' is in modules/instance, once, and the config calls it once with for_each over a map, which is the form tend's guide gives for copies. The module takes the three values of the spec and nothing else.",
+        "v2 is the edit a person would make: the map and one line of the template. That beta needs no removal step is tend's own behaviour, not a shortcut of this config: verify v2 finds nothing of it left.",
+        "Shorter than the other two for reasons of the tool, not of golfing: tend's user makes the group of its name, and root:root with 0644 or 0755 are its defaults for files and directories. The other tend implementations leave these out too.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once, stops beta once and starts delta once; the drift repair starts alpha and touches nothing else; the no-op applies restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, each on a host in the v1 state: gamma's page made immutable (v2 fails there, gamma keeps running as before), a plain file at /srv/delta (tend refuses while it plans and changes nothing), gamma's unit file made immutable (the env file is new, the restart is not reached). After each, v2 without the obstacle passes verify. v2 with beta's service killed and failed passes too.",
+        "A restart is still owed after a failed run. With a step that fails between gamma's new env file and its restart, in a scratch copy, the next plan says 'restart, triggered by ... (due since the apply of ...)' and the apply restarts it. Ansible needs force_handlers for this, and pyinfra loses it.",
+        "The recorded limitation is right: the plan of v2 shows Restart=always only as a new unit_sha256."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "ansible": {
+      "attempts": 2,
+      "gaps": [
+        {
+          "missing": "Ansible does not remove an instance that leaves the list: it keeps no state of what an earlier run created.",
+          "workaround": "v2 adds a list former_instances and a second task file in the role, tasks/remove.yml, included once per name in that list. It stops and disables the service, deletes the unit, the env file and the directory, and deletes the user. The name stays in the list until every host has had the run. No escape hatch was needed."
+        },
+        {
+          "missing": "A way to say 'stopped and disabled, if it exists' for a service. systemd_service fails with 'Could not find the requested service' when the unit is not there, so a second run of the removal would fail.",
+          "workaround": "A stat of the unit file before it, and a when: on its result."
+        },
+        {
+          "missing": "A notified handler is not owed after a failed run. When the run fails at a later instance, the handlers of the earlier ones are skipped, and the next run finds their files in place and does not notify again.",
+          "workaround": "force_handlers: true on the play. The handlers that were notified then run although a later instance failed. A run whose connection is lost or that is killed still loses them."
+        }
+      ],
+      "limitations": [
+        "check_fresh is false because of a structural limit of check mode. On a fresh host --check previews alpha's group, user, directory, page, env file and unit with their diffs, then fails at 'Start and enable instance-alpha' with 'Could not find the requested service instance-alpha': check mode did not write the unit. beta and gamma are not reached. Making it pass would take ignore_errors: \"{{ ansible_check_mode }}\" on the service task and on the handler, or when: not ansible_check_mode, which would also hide the stopped service from the drift check. The other Ansible implementations here do not carry such guards. This is the case that AUTHORING.md describes. force_handlers makes the recap say failed=2: the notified restart of alpha fails for the same reason.",
+        "The preview of v2 on a host in the v1 state fails as well, for the same reason: --check shows beta's removal and the changes of alpha and gamma, then stops at 'Start and enable instance-delta', whose unit check mode did not write. The scenario does not run this step.",
+        "Outside the spec: when beta's service had failed before v2, everything of beta is deleted, but systemd lists instance-beta.service as 'not-found failed' until systemctl reset-failed or a reboot. systemd_service has no reset-failed, so it would take a command task."
+      ],
+      "spec_changes": [],
+      "notes": "The instance is a role, roles/instance, next to the playbook: tasks, handler and unit template. The playbook holds the list of instances and the shared directory, and includes the role once per item (include_role with a loop). A role, not an included task file, because the instance has a template and a handler of its own, and a role keeps all of it in one directory with fixed places. An included task file would leave both in the playbook. A list and a loop, not three entries under roles:, because the instances differ only in values.\n\nThe role takes instance_name, instance_port and instance_message. The loop variable is instance, not item: a loop inside the role would shadow item.\n\nThe handler's name holds the instance's name. A play runs only the last loaded of several handlers with one name, and the role is loaded once per instance. Tried on the droplet with a fixed name and a changed unit: all three unit files were written and only delta was restarted. Ansible's documentation advises against variables in handler names, because a play can fail when the variable is not known; here include_role always passes it.\n\nv2 edits three entries of the list, adds one line to the template, and adds the removal: former_instances, a second include_role with tasks_from: remove, roles/instance/tasks/remove.yml and a 'Reload systemd' handler. userdel deletes the user's own group with it, so there is no task for the group.\n\nThe first version passed the scenario. The second added force_handlers, after a test in which v2 failed at delta: the next, successful v2 left alpha and gamma running the old configuration (gamma on port 8083) and reported them as ok. With force_handlers the same sequence ends in a passing verify.\n\nAlso tested: one new port and one new page in v1 (only the instance with the new port restarts, the others keep their process), beta's user, directory and env file put back without its unit (v2 removes them), and a reboot (verify passes, the check reports nothing). ansible-lint passes with its production profile.\n\nA new instance is started by the service task and then restarted by its handler, in the same run, as in the other Ansible implementations with a unit.\n\nDev-droplet scenario on the final code, run from outside the droplet's datacentre, seconds (changes): check_fresh 9.9 (7, fails), apply_v1 29.0 (25), noop_v1 21.2 (0), check_clean 20.3 (0), drift_check 23.1 (2), drift_fix 22.8 (2), apply_v2 32.9 (17), noop_v2 25.6 (0). Each instance costs seven tasks one after the other, so the time grows with the number of instances. Static: 97 lines (86 code, 11 template), 9 steps in v1, 0 escape hatches, 46 lines changed for v2, 2 removal steps.",
+      "implementer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Nothing to fix; the code is as the author left it. The reuse is real: the role holds everything the spec lists under 'An instance', with its template and its handler, and the playbook includes it once per item of a list. The role's three variables are the spec's three values. It uses FQCNs, explicit owners and modes, and no shell.",
+        "force_handlers: true stays, although no other Ansible implementation here has it. It is an ordinary keyword for this weakness, it is one line, and it makes nothing easier: no property of the scenario depends on it. With one role included several times, a failure at a later instance would otherwise lose the restarts of the earlier ones.",
+        "The handler with a variable in its name is right here: handlers with one name replace each other, and the role is loaded once per instance.",
+        "v2 is the edit a person would make: the list, one line of the template, and a removal in the role, called for the names in former_instances. The stat before the stop is needed, because systemd_service fails for a unit that is not there; a second run of the removal has none. In exchange v1 is not padded with a state value that would always be present.",
+        "check_fresh is false, a structural limit of check mode that AUTHORING.md allows; I got the same error on a fresh host. The run then says failed=2, because force_handlers also runs alpha's handler, which fails for the same missing unit.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once. A new instance is started and then restarted by its handler in the same run, as in the other Ansible implementations with a unit. The drift repair starts alpha only; the no-op runs restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, from the v1 state: gamma's page made immutable and then a plain file at /srv/delta, and, from v1 again, gamma's unit file made immutable. v2 fails at each, and v2 without them passes verify. alpha has its restart already at the end of the first failed run."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": false,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    },
+    "pyinfra": {
+      "attempts": 1,
+      "gaps": [
+        {
+          "missing": "No state: pyinfra keeps no record of what a run created, so an instance that leaves the config stays on the host, and a function that creates one cannot be run backwards.",
+          "workaround": "v2 has a second function, remove_instance(name), beside instance(): six operations that stop and disable the service, delete the unit, reload systemd, delete the env file, /srv/<name> and the user. It has to be kept in step with instance() by hand, and the call remove_instance(\"beta\") stays until every host has had it."
+        }
+      ],
+      "limitations": [
+        "A restart is not owed after a failed run: _if looks at what this run changed. When a run fails between an instance's files and its restart, the next run reports 0 changes and the service keeps its old values. pyinfra has no counterpart of Ansible's force_handlers, and the config does not work around it. The window is short here, because each instance is restarted right after its own files.",
+        "Outside the spec: when beta's service had failed before v2, everything of beta is deleted, but systemd lists instance-beta.service as 'not-found failed' until systemctl reset-failed or a reboot. systemd.service has no reset-failed, so it would take a server.shell."
+      ],
+      "spec_changes": [],
+      "notes": "Every property of the full --reset scenario is true, clean_check_empty included, on the first run. Steps: check_fresh 9.7s, 22 changes; apply_v1 22.1s, 25; noop_v1 9.9s, 0; check_clean 9.3s, 0; drift_check 9.6s, 2 (alpha's service, gamma's page); drift_fix 10.4s, 2; apply_v2 22.1s, 20; noop_v2 10.5s, 0. The tool ran on the authoring machine, not on a controller in the same datacentre, so these times are not comparable with a run's.\n\n- **Unit of reuse:** a plain Python function, instance(name, port, message), in deploy.py, called once per instance; the unit is one template. An @deploy function is pyinfra's way to package operations for other projects: it puts a prefix before the operations' names, and lets a call take global arguments (_sudo, _if) and data defaults. Nothing here uses those, and its wrapper takes name= as the operation's own name, so instance(name=\"alpha\") would lose the argument. Three calls instead of a loop over a dict: a call is one line and reads like one of pyinfra's own operations.\n- **The edit:** 38 lines changed. Restart=always is one line in the template, gamma one changed call, delta one new call, beta one deleted call; gamma counts as two lines and the other 33 are remove_instance() and its call.\n- **Restarts, from the journal:** v2 restarted alpha once and gamma once, for its env file and its unit together. The drift repair started alpha and touched neither beta nor gamma. The no-op applies restarted nothing.\n- **Group:** declared on its own, as the spec lists it. On removal there is no operation for it, because Ubuntu's userdel deletes the user's own group.\n- **Dry run:** the restarts have an _if, so pyinfra lists them as conditional and the harness does not count them. A preview of v2 on a v1 host lists 16 changes, beta's removal among them, and 4 conditional ones.\n- **Lost restart (tool property):** the restart depends on what this run changed. Tested with a run made to fail between gamma's new env file and its restart: the next run reported 0 changes, and gamma kept serving on the old port.\n- **Also tested:** v2 on a fresh host (25 changes, verify v2 passes, a dry run then reports 0).\n- **Template variable:** the template's variable is `instance`, not `name`, because name= is the operation's own argument.\n- **Static:** v1 86 lines (75 code, 11 template), 9 operations; v2 120 lines (108 code, 12 template), 15 operations, 4 of them removals; no escape hatches.",
+      "implementer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      },
+      "review": [
+        "Nothing to fix; the code is as the author left it. The reuse is real: instance(name, port, message) holds everything the spec lists under 'An instance', and each instance is one call. A plain function is what a pyinfra user writes for this; @deploy is for operations that are packaged for others, and it takes name= for itself (checked in 3.11.3's source).",
+        "v2 is the edit a person would make: the calls, one line of the template, and remove_instance(). A present= argument on instance() would not be shorter, since a removal runs in the other order, and v1 would have carried it for nothing.",
+        "The operations are the ones the other pyinfra implementations use for a system user, a unit and a conditional restart, with explicit owners and modes and no server.shell. Three calls instead of a loop is a free choice of the spec and costs no lines.",
+        "Seen in the journal of my own scenario run: the change restarts alpha once and gamma once, starts delta once and stops beta once; the drift repair starts alpha only; the no-op runs restart nothing.",
+        "Tested by the reviewer with the same obstacles for all three tools, from the v1 state: gamma's page made immutable and then a plain file at /srv/delta, and, from v1 again, gamma's unit file made immutable. v2 fails at each, and v2 without them passes verify.",
+        "Notes corrected: the lost restart was only in the notes; it is now a limitation, as Ansible's entry records the same weakness as a gap. clean_check_empty was missing from the author's summary; the author's log has it true."
+      ],
+      "equivalent": true,
+      "idiomatic": true,
+      "reviewer_summary": {
+        "check_fresh": true,
+        "apply_v1": true,
+        "idempotent_v1": true,
+        "clean_check_empty": true,
+        "drift_detected": true,
+        "drift_fixed": true,
+        "apply_v2": true,
+        "idempotent_v2": true
+      }
+    }
+  },
   "baseline": {
     "tend": {
       "attempts": 1,

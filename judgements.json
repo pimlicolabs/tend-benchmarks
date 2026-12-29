@@ -1,4 +1,18 @@
 {
+  "app-instances": {
+    "tend": {
+      "score": 5,
+      "rationale": "Only end state. The module `instance` declares the user, the directory, the page, the env file and the service with its unit template; the config calls it once with `for_each` over a map of instances. In v2 the map loses `beta` and that is the whole removal: service, unit, user and files go because their declarations are gone, in an order the tool takes from the references. `gamma`'s move and `delta` are edits of the map, and the new unit line is one line of the template. The restart on a changed env file is `restarted_by` on the service, a reference and no step. No `exec`, no explicit absence, no condition on the run."
+    },
+    "ansible": {
+      "score": 4,
+      "rationale": "The role's tasks are state modules (`group`, `user`, `file`, `copy`, `template`, `systemd_service`) and the playbook includes the role once per entry of a list, so v1 reads as the end state; no shell command anywhere. The seams: the restart is a handler named after the instance and notified by two tasks, with `force_handlers`; the order inside an instance is the order of the tasks; and v2's removal is written out. Ansible has nothing that undoes an included role, so `beta` moves to a second list, `former_instances`, and a task file `remove.yml` stops and disables the service (behind a `stat` and a `when`, because the module fails for a unit that is not there), deletes three paths with `state: absent`, reloads systemd by a handler and deletes the user. The end state of v2 thus depends on naming what v1 had. It is one of the case's four edits, so a seam and not a third of the work."
+    },
+    "pyinfra": {
+      "score": 4,
+      "rationale": "One function, `instance()`, holds state operations (`server.group`, `server.user`, `files.directory`, `files.put`, `files.template`, `systemd.service`) and is called once per instance, so v1 reads as the end state; no shell command anywhere. The seams: the restart is an operation of its own under `_if=any_changed(env, unit)`, a condition on what earlier steps did (pyinfra has no handlers; this is its usual form); the order is the order of the calls; and v2's removal is written out. pyinfra keeps no record of what it made, so `remove_instance(\"beta\")` is a second function of six steps in an order that matters: stop and disable, delete the unit, `daemon_reload` under `_if=unit.did_change`, delete the env file and the directory, delete the user, each with `present=False` or `running=False`. It is one of the case's four edits, so a seam and not a third of the work."
+    }
+  },
   "baseline": {
     "tend": {
       "score": 4,

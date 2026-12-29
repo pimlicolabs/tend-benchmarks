@@ -1,0 +1,13 @@
+[Unit]
+Description=Instance {{ instance }}
+After=network.target
+
+[Service]
+Type=exec
+User=svc-{{ instance }}
+Group=svc-{{ instance }}
+EnvironmentFile=/etc/instances/{{ instance }}.env
+ExecStart=/usr/bin/python3 -m http.server $PORT --directory /srv/{{ instance }}
+
+[Install]
+WantedBy=multi-user.target

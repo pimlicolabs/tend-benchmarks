@@ -1,0 +1,7 @@
+# The name holds the instance's: of handlers with the same name a play runs
+# only the last one, and the role is included once per instance.
+- name: Restart instance-{{ instance_name }}
+  ansible.builtin.systemd_service:
+    name: instance-{{ instance_name }}
+    state: restarted
+    daemon_reload: true
