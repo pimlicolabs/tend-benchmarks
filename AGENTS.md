@@ -29,12 +29,12 @@ Benchmarks of tend against Ansible and pyinfra. Read before changing anything:
 
 ```sh
 git -C ~/tend-workspace/tendctl fetch --tags
-./bench run --tend-ref <ref> --label tend-<version>   # ~80 min: run it in the background
+./bench run --tend-ref <ref> --label tend-<version>   # ~90 min: run it in the background
 ./bench site
 ```
 
 When nothing but tend and its implementations changed since a full run, add
-`--reuse <run-id>` (~15 min): Ansible and pyinfra are taken from that run.
+`--reuse <run-id>` (~20 min): Ansible and pyinfra are taken from that run.
 It refuses if they could have changed.
 
 The run prints a line per scenario and saves results after each one, so a
