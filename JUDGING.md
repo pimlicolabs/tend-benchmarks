@@ -65,3 +65,19 @@ changed took its scores. It gave the unchanged Ansible, pyinfra and tend code
 the published score everywhere but in four cases, where it gave pyinfra 3
 instead of 4 (`baseline`, `binary-service`, `docker-compose`, `swap-sysctl`).
 Those stay at 4.
+
+For tend v0.4.0 one `claude-fable-5-2` agent scored 12 implementations: the
+six tend ones whose code had changed, and the three tools of the two new cases,
+`app-instances` and `fleet-roles`. It read this file, the specs and the code,
+wrote its scores, and only then read the published scores and the authors'
+notes; it changed nothing after that. The other 30 scores stay. Three tend
+scores went up (`baseline` 3 to 4, `postgres` 3 to 5, `users-ssh` 4 to 5;
+`binary-service`, `git-deploy` and `nginx-site` stay at 4).
+
+One reading of the rubric decides three of tend's 5s (`postgres`, `users-ssh`,
+`app-instances`). `restarted_by` or `reloaded_by` on a declared service was
+counted as a dependency between two declarations, not as "a trigger wired by
+hand": it adds no step of its own, and tend keeps the action due until it ran.
+A handler, an operation under `_if=...did_change` and an `exec` with a trigger
+are steps, and count, in every tool. With the strict reading, where any trigger
+that is written out is a seam, those three would be 4.

@@ -1,9 +1,9 @@
 # Cases
 
 The use cases people most often automate with Ansible or pyinfra on a single
-Ubuntu server, plus a fleet run. Each case has a **v1** (first deploy), a
-**v2** (the config edited later, always including at least one *removal*),
-and a **drift** (hand edits on the host that the config should undo).
+Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
+(first deploy), a **v2** (the config edited later, always including at least one
+*removal*), and a **drift** (hand edits on the host that the config should undo).
 
 `spec.md` in each case directory is the precise, tool-agnostic definition and
 `verify.sh` checks it. The briefs below are where the specs started.
@@ -22,7 +22,9 @@ and a **drift** (hand edits on the host that the config should undo).
 | `swap-sysctl` | a swap file (fstab), kernel parameters live and persisted, limits |
 | `line-edits` | edit lines and blocks in files the distribution owns (/etc/hosts, /etc/environment, /etc/login.defs) |
 | `many-files` | 100 files from one template: per-resource overhead and removal of what left the config |
+| `app-instances` | one service defined once and run as several instances: a module, role or function used per instance, one edit that reaches all, removal of a whole instance |
 | `fleet` | `users-ssh` v1 on 3 hosts at once |
+| `fleet-roles` | 3 hosts from a JSON list, a role each: accounts, motd and `/etc/hosts` everywhere, nginx on web hosts, Redis on the db host with a group value; a host leaves a role |
 
 ## Briefs
 
@@ -141,7 +143,41 @@ and a **drift** (hand edits on the host that the config should undo).
 - v2: the template changes (all 100 files change); sites 081–100 removed.
 - drift: 5 files deleted and 5 edited by hand.
 
+### app-instances
+- An instance `<name>` with a port and a message is: a system user
+  `svc-<name>` (no login shell); `/srv/<name>` owned by it, with an
+  `index.html` that holds the message; `/etc/instances/<name>.env` with
+  `PORT=<port>`; a systemd unit `instance-<name>.service` running
+  `python3 -m http.server` on that port in that directory as that user, enabled
+  and running, restarted when its unit or env file changes. It is defined once,
+  with the tool's own unit of reuse (a tend module, an Ansible role or included
+  task file, a pyinfra function), and used once per instance.
+- v1: `alpha` on 8081, `beta` on 8082, `gamma` on 8083.
+- v2: `beta` removed whole (service, unit, user, files); `delta` added on 8084;
+  `gamma` moves to 8093 with a new message; the unit gains `Restart=always`,
+  one edit that must reach every instance.
+- drift: `alpha`'s service stopped; `gamma`'s `index.html` overwritten.
+
 ### fleet
 - `users-ssh` v1 on 3 fresh hosts at once (cold apply, then a no-op apply).
   Uses `users-ssh`'s implementations and `verify.sh`; no files of its own
   besides `case.json`.
+
+### fleet-roles
+- Three hosts, which the harness lists in `hosts.json` (name, address, role)
+  as Terraform would; each implementation reads the file in its tool's own
+  way. Every step is one command of the tool for all three.
+- v1: `web-1` and `web-2` are web hosts, `db-1` the db host. Every host:
+  group `ops`, user `deploy` in it with one authorized key,
+  `/etc/sudoers.d/ops` (validated), `/etc/motd` from a template with the
+  host's name and role, and a line in `/etc/hosts` for every host of the
+  fleet. Web hosts: nginx with `/etc/nginx/conf.d/fleet.conf` (port 8080,
+  validated, reload on change) and a page that names the host and the db
+  host's address. The db host: `redis-server` with a templated `redis.conf`,
+  bound to localhost and the host's own address, `maxmemory 64mb` from a
+  value of the db group, restarted when the file changes.
+- v2: `web-2` gets the role `spare` (nginx, the site and the page are
+  removed there); a second user `carol` on every host; `maxmemory 128mb`.
+- drift: on `web-1` the page overwritten and nginx stopped; on `db-1`
+  `deploy`'s `authorized_keys` deleted.
+- All the steps of a single-host scenario; `verify.sh` runs on every host.

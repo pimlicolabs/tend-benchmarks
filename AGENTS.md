@@ -54,7 +54,8 @@ For example, when a new tend resource replaces an `exec` workaround:
 1. Edit `cases/<case>/<tool>/v1` and `v2`, following `AUTHORING.md`.
 2. Pass the scenario on a fresh droplet:
    `./bench dev up t && ./bench scenario <tool> <case> t --reset --logdir /tmp/x && ./bench dev down t`.
-   `--reset` takes dev droplet names, not addresses.
+   `--reset` takes dev droplet names, not addresses. `fleet` and `fleet-roles`
+   take three, comma-separated.
 3. Update the case's entries in `notes.json` (what is missing now, review
    notes) and `judgements.json` (re-score with `JUDGING.md`). Nothing
    regenerates them, and they describe the code shown on the site.
@@ -64,7 +65,9 @@ For example, when a new tend resource replaces an `exec` workaround:
 ## Change the harness
 
 Smoke-test it with a small real run, then delete that run's results:
-`./bench run --cases firewall --reps 1 --pool-size 1 --label smoke`.
+`./bench run --cases firewall --reps 1 --pool-size 1 --label smoke`. A change
+that touches cases with several hosts needs one of those too, and a pool of 3:
+`--cases fleet,fleet-roles --pool-size 3` (12 droplets).
 Verify-script timing is not part of a step's time; only the tool's own
 command is timed.
 

@@ -2,9 +2,10 @@
 
 How [tend](https://github.com/pimlicolabs/tendctl) compares with Ansible and
 pyinfra on the tasks people most often automate on an Ubuntu server: the same
-twelve use cases, written in each tool, applied to fresh DigitalOcean droplets
-and checked by the same tool-agnostic scripts. Built to be re-run: point it at
-a new tend version and compare the runs.
+fourteen use cases, thirteen on one host and one on a fleet of three, written
+in each tool, applied to fresh DigitalOcean droplets and checked by the same
+tool-agnostic scripts. Built to be re-run: point it at a new tend version and
+compare the runs.
 
 Needs `doctl` (authenticated), `uv`, `rsync`, `ssh` and Python 3.11+ on the
 machine that starts the run, and a clone of tend at the path in `bench.json`
@@ -18,8 +19,9 @@ for; the benchmark makes its own ssh key in `.state/` on first use.
 python3 -m http.server -d web/dist 8000
 ```
 
-To benchmark another tend version: `./bench run --tend-ref v0.3.0 --label tend-v0.3.0`
-(any git ref of the repository named in `bench.json`), then `./bench site`; the
+To benchmark another tend version: `./bench run --tend-ref v0.4.0 --label tend-v0.4.0`
+(any git ref of the repository named in `bench.json`; the tend implementations
+here need v0.4.0 or later), then `./bench site`; the
 Runs page compares runs, and the select in the header shows one tend version
 everywhere: its measurements, and the code, notes and scores as they were in
 the commit it ran from. "Compare with" adds a second tend version next to
@@ -59,15 +61,33 @@ case, tool and repetition, on a freshly rebuilt droplet, the harness runs:
 | Change | apply v2, then `verify.sh v2` | the cost of an edit, and whether removals happen |
 | No-op after the change | apply v2 again | idempotency of the edited config |
 
-Plus a **fleet** case: `users-ssh` v1 on three fresh hosts at once, then a
-no-op. (Accounts and keys are what most people push to every host. It was
-`baseline` at first, but tend's `baseline` v1 failed its check then, so the fleet
-times would all have been left out.) Every tool gets the three hosts in one
-command and works on them side by side: Ansible and pyinfra as a list on the
-command line, tend in a fleet file that the harness writes, with the same
-config directory for each host. Runs of tend before fleet files (up to
-`20261222-1030-tend-main`) started one process per host instead, as a shell
-loop would do.
+Most cases are one piece of a server. Two look at how a config is organised:
+
+- **`app-instances`**: one small service, defined once and run as three
+  instances on one host, each with its own user, page, port and unit. It
+  shows what each tool offers to write something once and use it several
+  times (a tend module, an Ansible role, a pyinfra function), and what an edit
+  costs then: one line that must reach every instance, one instance that
+  moves, one that is new, one that goes away whole.
+- **`fleet-roles`**: three hosts from a JSON file as Terraform would write it,
+  each with a role. It shows how each tool takes its hosts from data, gives
+  a group its own config and values, tells hosts about each other, and what
+  happens on a host that leaves its role. It runs all the steps above, each
+  as one command of the tool for the three hosts, and `verify.sh` runs on
+  every host.
+
+Plus **`fleet`**, which has no implementations of its own: `users-ssh` v1 on
+three fresh hosts at once, then a no-op. (Accounts and keys are what most
+people push to every host. It was `baseline` at first, but tend's `baseline`
+v1 failed its check then, so the fleet times would all have been left out.)
+
+In both, every tool gets the three hosts in one command and works on them side
+by side. In `fleet` the harness lists them: for Ansible and pyinfra on the
+command line, for tend in a fleet file that it writes, with the same config
+directory for each host. (Runs of tend before fleet files, up to
+`20261222-1030-tend-main`, started one process per host instead, as a shell
+loop would do.) In `fleet-roles` each implementation reads the same
+`hosts.json` in its tool's own way.
 
 Each run records, per step: wall time, exit status, the number of changes the
 tool reported, and the verify result; per scenario, the CPU steal time on the
@@ -84,14 +104,17 @@ Static metrics, from the implementation files (`./bench static`):
 - **Characters**: non-whitespace characters of code and templates, a check
   against trading lines for longer ones.
 - **Steps to read**: resources (tend), tasks and handlers (Ansible),
-  operations (pyinfra).
+  operations (pyinfra). The call of a module, role, task file or function is
+  not one: the steps inside it are counted, once, where they are written. Nor
+  is what lists hosts (a fleet file, an inventory); its lines do count.
 - **Shell escape hatches**: tend `exec`, Ansible `command`/`shell`/`raw`/`script`,
   pyinfra `server.shell`/`server.script`. Each is a place where the tool knows
   nothing about the state and the author has to make it idempotent.
 - **Edit size**: lines added plus removed from v1 to v2.
 - **Explicit removal steps** in v2: `state: absent` tasks, `present=False`
-  operations, and tend `exec`s whose command removes something. tend's
-  resources remove what leaves the config, so they need none.
+  operations, tend `removed` blocks with `on_remove = "delete"`, and shell
+  commands that remove something, in any tool. tend's resources remove what
+  leaves the config, so they need none.
 - **Declarative score** (1–5): a judgement of how much each implementation
   states the end state rather than the steps to it, made by one reviewer model
   with one rubric for every case and tool (below, and in `JUDGING.md`).
@@ -139,10 +162,10 @@ Static metrics, from the implementation files (`./bench static`):
   medians, and compare runs made with the same `bench.json`.
 - **Times are what a user sees**, overheads included: Ansible's fact
   gathering where a playbook uses facts, pyinfra's fact collection, tend's
-  agent. tend uploads its agent (19 MB on main), and the provider a config
+  agent. tend uploads its agent (22 MB in v0.4.0), and the provider a config
   uses (under 5 MB each), on the first run against a host and caches them by
   checksum, so in single-host cases the upload falls in the preview step, not
-  the first deploy; the fleet case, which has no preview, includes it.
+  the first deploy; `fleet`, which has no preview, includes it.
 - **tend's providers are not in its releases yet.** The benchmark builds them
   from the same commit as tend, as tend's documentation says to do. Until a
   release has them, a user of the `docker-compose` and `postgres` cases has
@@ -194,6 +217,7 @@ bench.json          droplet sizes, region, repetitions, pinned tool versions
 harness/            droplets (doctl), tool adapters, the scenario, the run, static metrics, the site
 tools/ansible/      ansible.cfg shared by every Ansible implementation
 cases/<id>/         spec.md, verify.sh, drift.sh, reference.sh, and tend/ ansible/ pyinfra/ v1 and v2
+                    (fleet-roles: with a fleet.hcl or inventory.py; fleet: only case.json)
 notes.json          per case and tool: attempts, gaps, limitations, review findings
 judgements.json     per case and tool: declarative score and rationale
 results/<run>/      results.json per run (tool output per step in logs/, not committed)
