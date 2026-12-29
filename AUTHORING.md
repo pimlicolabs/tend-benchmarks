@@ -68,8 +68,10 @@ Rules, the same for every tool:
 - Write it the way an experienced practitioner of that tool would write it
   for production: idiomatic, clear, using the tool's own building blocks.
   No golfing to cut lines, no padding, no clever tricks a practitioner
-  would not use. Comments only where a practitioner would put them (they are
-  not counted).
+  would not use. A comment only gives a reason that the code cannot show, in a
+  line or two next to what it explains: no header that retells the config, no
+  description of what a resource, task or operation does (comments are not
+  counted).
 - Only what ships with the tool: tend's built-in resource types and its own
   providers (`docker`, `postgres`; the harness passes `--provider` for those a
   config declares); Ansible's

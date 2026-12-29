@@ -1,6 +1,3 @@
-# Docker Engine from Docker's apt repository, with its signing key pinned in
-# the config.
-
 provider "docker" {}
 
 apt_repository "docker" {
@@ -28,9 +25,7 @@ systemd_service "docker" {
   depends_on = apt_package.docker
 }
 
-# The deploy user, who may use Docker. The docker group comes with the
-# docker-ce package.
-
+# The docker group comes with the docker-ce package.
 user "deploy" {
   name       = "deploy"
   home       = "/home/deploy"
@@ -46,18 +41,13 @@ directory "deploy_home" {
   mode  = "0750"
 }
 
-# The whoami app, a compose project. Docker keeps it running and brings it
-# back after a reboot (restart: unless-stopped, and docker.service is
-# enabled); tend brings it up again when the compose file changes or its
-# container is not running.
-
 locals {
   whoami_image = "traefik/whoami:v1.10.4"
   whoami_port  = 8080
 }
 
-# compose up would pull the image by itself. As a resource of its own, it is
-# also deleted when the project moves on to another one.
+# Compose would pull the image too, but would not delete it when the project
+# moves on to another one.
 docker_image "whoami" {
   name       = local.whoami_image
   depends_on = systemd_service.docker

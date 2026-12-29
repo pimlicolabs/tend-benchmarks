@@ -1,4 +1,3 @@
-# Hosts without the web role: what tasks/web.py sets up is not there.
 from pyinfra.operations import apt, files
 
 apt.packages(

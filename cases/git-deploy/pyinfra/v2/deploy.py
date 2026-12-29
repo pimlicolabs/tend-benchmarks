@@ -1,7 +1,3 @@
-# Spoon-Knife deployed straight from its git repository: a checkout owned by
-# the app user and pinned to a commit, a build run as that user whenever the
-# checked-out commit changes, and a service restarted after every build and
-# every change to its unit.
 from pyinfra import host
 from pyinfra.facts.files import Directory, File
 from pyinfra.facts.git import GitLocalCommit
@@ -23,7 +19,7 @@ server.group(
     system=True,
 )
 
-# The home is the checkout, created below with its mode.
+# The home is the checkout, created below.
 server.user(
     name="Create the app user",
     user="app",
@@ -42,9 +38,7 @@ files.directory(
     mode="755",
 )
 
-# git.repo checks out branches and tags, not commits: on a detached HEAD its
-# branch fact (git describe --all) fails. It only clones; the commit is
-# checked out below. As app, so that the checkout belongs to it.
+# git.repo checks out branches and tags, not commits, so it only clones.
 if not host.get_fact(Directory, path="/srv/app/.git"):
     git.repo(
         name="Clone the repository",
@@ -66,8 +60,7 @@ checkout = server.shell(
 
 revision = host.get_fact(File, path="/srv/app/REVISION")
 
-# Stands in for a real build such as npm ci && npm run build. sudo gives app
-# its own umask, 002 under Ubuntu's user private groups.
+# sudo gives app its own umask, 0002 on Ubuntu.
 build = server.shell(
     name="Build the app",
     commands=["umask 022 && git rev-parse HEAD > REVISION"],
@@ -91,8 +84,6 @@ systemd.daemon_reload(
     _if=unit.did_change,
 )
 
-# http.server has no reload. running=True is the default: a stopped service
-# is started instead.
 systemd.service(
     name="Restart spoon",
     service="spoon",

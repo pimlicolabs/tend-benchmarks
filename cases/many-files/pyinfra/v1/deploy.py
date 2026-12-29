@@ -1,9 +1,7 @@
-# One config file per site, all rendered from one template.
 from pyinfra.operations import files
 
 SITES = range(1, 101)
 
-# mkdir -p creates /etc/bench as well, root:root 0755 under root's umask.
 files.directory(
     name="Create the sites directory",
     path="/etc/bench/sites",
@@ -14,7 +12,6 @@ files.directory(
 
 for n in SITES:
     site = f"site-{n:03d}"
-    # name= is the operation's own name, hence site_name in the template.
     files.template(
         name=f"Render {site}.conf",
         src="templates/site.conf.j2",
@@ -22,6 +19,7 @@ for n in SITES:
         user="root",
         group="root",
         mode="644",
+        # Not name=, which is the operation's own.
         site_name=site,
         port=9000 + n,
     )

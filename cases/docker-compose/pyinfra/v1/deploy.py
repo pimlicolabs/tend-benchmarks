@@ -1,7 +1,3 @@
-# Docker Engine from Docker's own apt repository, a deploy user who may use
-# Docker, and the whoami app as a compose project. Docker keeps the app
-# running and brings it back after a reboot (restart: unless-stopped, and
-# docker.service is enabled).
 from pyinfra import host
 from pyinfra.facts.deb import DebArch
 from pyinfra.facts.docker import DockerContainer
@@ -11,9 +7,7 @@ from pyinfra.operations import apt, docker, files, server, systemd
 WHOAMI_IMAGE = "traefik/whoami:v1.10.4"
 WHOAMI_PORT = 8080
 
-# Pinned: the key in files/ is the one Docker publishes, fingerprint
-# 9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88. apt reads the armored
-# key as it is (apt.key would dearmor it into a .gpg keyring).
+# Fingerprint 9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88.
 files.put(
     name="Install Docker's apt signing key",
     src="files/docker.asc",
@@ -79,10 +73,8 @@ compose_file = files.template(
     port=WHOAMI_PORT,
 )
 
-# docker compose up recreates the container when the file changed and starts
-# the project when it is down. pyinfra counts every compose run as a change, so
-# a running project is brought up only when the file changed. A project that
-# is down is brought up unconditionally, so that a dry run reports it.
+# pyinfra counts every compose run as a change, so a running project is brought
+# up only when its file changed, and one that is down always.
 whoami = host.get_fact(DockerContainer, object_id="whoami-whoami-1")
 whoami_running = bool(whoami) and whoami[0]["State"]["Running"]
 

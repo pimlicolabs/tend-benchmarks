@@ -326,10 +326,38 @@ function columns(c, view = 'v1') {
 
 const hasCode = c => TOOLS.some(t => c.tools[t]);
 
+// Which tools' files differ between two snapshots of a case.
+const code = (c, t) => c && c.tools[t] ? JSON.stringify([c.tools[t].v1, c.tools[t].diff]) : '';
+const changedTools = (a, b) => BASE.filter(t => code(a, t) !== code(b, t));
+const newestRun = () => D.runs[D.runs.length - 1];
+const namesOf = tools => tools.map(t => t === 'tend' ? 'tend' : NAME[t]).join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+// The cases for the Configs page. When cases/ has changed since the newest
+// run, D.snapshots.current has them as they are now, and they stand in for
+// that run's. changed names the tools whose files are not the ones measured.
+function configCases() {
+  const now = D.snapshots.current, newest = newestRun();
+  if (!now || !newest || (SEL.run !== newest && SEL.cmp !== newest)) return {cases: D.cases, changed: []};
+  const by = cs => Object.fromEntries(cs.map(c => [c.id, c]));
+  const measured = by(casesOf(newest)), shown = by(D.cases), current = by(now);
+  const tools = new Set(now.flatMap(c => changedTools(c, measured[c.id])));
+  if (SEL.run === newest) {
+    const tend2 = c => shown[c.id] && shown[c.id].tools.tend2;
+    return {cases: now.map(c => ({...c, tools: {...c.tools, tend2: tend2(c)}})), changed: BASE.filter(t => tools.has(t))};
+  }
+  return {
+    cases: D.cases.map(c => current[c.id] ? {...c, tools: {...c.tools, tend2: current[c.id].tools.tend}} : c),
+    changed: tools.has('tend') ? ['tend'] : [],
+  };
+}
+
 function codeSection(c) {
   if (!hasCode(c)) return '';
+  const now = SEL.run === newestRun() && (D.snapshots.current || []).find(x => x.id === c.id);
+  const changed = now ? changedTools(c, now) : [];
   return `<section class="band" id="code"><div class="wrap wide">
     <h2>The implementations</h2>
+    ${changed.length ? `<p class="note" style="margin-top:8px">These are the files that were benchmarked. Changed since: the ${esc(namesOf(changed))} config. <a href="#configs-${esc(c.id)}">See the current files</a>.</p>` : ''}
     <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2</button></div>
     ${columns(c, ui.view)}
   </div></section>`;
@@ -343,10 +371,12 @@ function bySize(cases) {
 }
 
 function configsView() {
-  const cs = bySize(D.cases.filter(hasCode));
+  const {cases, changed} = configCases();
+  const cs = bySize(cases.filter(hasCode));
   return `<section class="band"><div class="wrap wide">
     <h1>Configs side by side</h1>
     <p class="lead" style="margin:12px 0 18px">The v1 config of every case in each tool: what a first deploy applies. The cases go from the most basic to the most complex, by the lines the three tools need together. Line counts leave out blank lines and comments.</p>
+    ${changed.length ? `<p class="notyet"><strong>Not benchmarked yet.</strong> The ${esc(namesOf(changed))} configs below are the current ones, changed since the run of ${esc(newestRun().tend_name)}. The numbers on the other pages were measured with the files before the change, which each case's page still shows.</p>` : ''}
     <nav class="jump" aria-label="Cases">${cs.map(c => `<a href="#configs-${esc(c.id)}">${esc(c.title || c.id)}</a>`).join('')}</nav>
   </div></section>
   ${cs.map(c => `<section class="band" id="configs-${esc(c.id)}"><div class="wrap wide">

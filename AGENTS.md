@@ -76,7 +76,10 @@ command is timed.
 `./bench site` builds `web/dist/` from `results/`, and for each run the
 `cases/` of the commit it ran from, with `notes.json` and `judgements.json`
 from the newest commit whose `cases/` is the same. So commit a correction to
-the notes before building, and run only from a clean checkout. Preview it with `python3 -m http.server -d web/dist`.
+the notes before building, and run only from a clean checkout. When `cases/`
+has changed since the newest run, the Configs page shows it as it is now,
+marked as not benchmarked yet. Preview the app with
+`python3 -m http.server -d web/dist`.
 A browser keeps the old `app.js` across reloads: open a new one after a
 rebuild. It is published as a private claude.ai artifact, slug
 `44624538-763d-4b5d-8575-d464c40d13b1`. Update that artifact with

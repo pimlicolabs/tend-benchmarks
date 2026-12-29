@@ -1,5 +1,4 @@
-# Handlers run in the order listed here. A broken config fails the run at the
-# test, with nginx's own error, and nginx is never asked to reload it.
+# Handlers run in this order: a config that fails the test is not reloaded.
 - name: Test the nginx config
   ansible.builtin.command: nginx -t
   changed_when: false

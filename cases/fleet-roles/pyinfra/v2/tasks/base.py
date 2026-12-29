@@ -1,5 +1,3 @@
-# Every host: the ops group with its users and their right to sudo, the
-# message of the day, and the fleet's addresses in /etc/hosts.
 from hashlib import sha256
 from io import StringIO
 
@@ -15,9 +13,6 @@ server.group(
     group="ops",
 )
 
-# useradd gives each account its private group and no password; with
-# create_home, a home from /etc/skel, 0750 as Ubuntu's login.defs sets.
-# delete_keys: authorized_keys holds exactly this key.
 for user in host.data.ops_users:
     server.user(
         name=f"Create the user {user}",
@@ -29,8 +24,7 @@ for user in host.data.ops_users:
         delete_keys=True,
     )
 
-# files.put has no validation step: a new rule is uploaded to the temp
-# directory, and replaces the live one only once visudo accepts it.
+# files.put cannot validate, so visudo checks a copy before it replaces the rule.
 if host.get_fact(Sha256File, path=SUDOERS) != sha256(SUDO_RULE.encode()).hexdigest():
     candidate = host.get_temp_filename(SUDOERS)
     files.put(

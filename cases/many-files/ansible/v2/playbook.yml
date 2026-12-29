@@ -1,10 +1,8 @@
-# One config file per site, all rendered from one template.
 - name: Site configs
   hosts: all
   gather_facts: false
 
   tasks:
-    # Creates /etc/bench as well, with the same owner and mode.
     - name: Create the sites directory
       ansible.builtin.file:
         path: /etc/bench/sites
@@ -13,7 +11,6 @@
         group: root
         mode: "0755"
 
-    # name and port are reserved names in Ansible, hence the site_ prefix.
     - name: Render the site configs
       ansible.builtin.template:
         src: site.conf.j2
@@ -23,6 +20,7 @@
         mode: "0644"
       loop: "{{ range(1, 81) | list }}"
       vars:
+        # name and port are reserved names in Ansible.
         site_name: site-{{ '%03d' | format(item) }}
         site_port: "{{ 9000 + item }}"
 

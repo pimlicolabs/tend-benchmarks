@@ -1,5 +1,3 @@
-# A nightly archive of /etc; the script keeps the newest 7.
-
 file "backup_etc" {
   path    = "/usr/local/bin/backup-etc"
   mode    = "0755"
@@ -13,10 +11,6 @@ cron_job "backup_etc" {
   command  = file.backup_etc.path
 }
 
-# The application's log directory and its rotation policy, which logrotate
-# reads each time logrotate.timer runs it.
-
-# Logs are kept if the directory leaves the config.
 directory "bench_app_logs" {
   path  = "/var/log/bench-app"
   owner = "www-data"

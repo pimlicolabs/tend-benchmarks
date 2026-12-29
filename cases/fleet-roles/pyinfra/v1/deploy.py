@@ -1,4 +1,3 @@
-# The bench fleet: what every host gets, then what its role adds.
 from pyinfra import host, local
 
 local.include("tasks/base.py")

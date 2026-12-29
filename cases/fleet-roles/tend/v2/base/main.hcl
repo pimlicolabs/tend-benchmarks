@@ -1,7 +1,3 @@
-# The people who run the fleet: key-only logins in the group ops, which may
-# sudo without a password. Each has their public key in files/<name>.pub.
-# Taking someone out of local.operators deletes their account and home.
-
 locals {
   operators = toset(["carol", "deploy"])
 }
@@ -61,8 +57,6 @@ file "motd" {
     role = var.role
   })
 }
-
-# Every host finds the others, and itself, by name.
 
 variable "address" {
   description = "The host's address. The configs of other hosts read it from fleet."

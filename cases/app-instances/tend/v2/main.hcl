@@ -1,6 +1,3 @@
-# The instances of one small web service, all from modules/instance. One that
-# leaves the map leaves the host: its service, user and files are deleted.
-
 directory "instances" {
   path = "/etc/instances"
 }

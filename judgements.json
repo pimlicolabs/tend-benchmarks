@@ -90,7 +90,7 @@
     },
     "ansible": {
       "score": 4,
-      "rationale": "A dynamic inventory turns hosts.json into a group per role, and three plays apply three roles of modules that converge: group, user, authorized_key, copy with validate for the sudo rule, templates, blockinfile for /etc/hosts, apt and services; Redis's restart and nginx's reload are handlers. Two seams are left. Before the reload stands a command task, nginx -t, among the handlers: a shell command and a gap of the tool, whose validate checks one file and which has no module that tests a service's whole config. v2 adds a fourth play, for every host outside web, that uninstalls nginx and deletes the site's two paths with state: absent; as its comment says, nothing in Ansible undoes a role on a host that left its group. Order, that of the two handlers included, is given only by position."
+      "rationale": "A dynamic inventory turns hosts.json into a group per role, and three plays apply three roles of modules that converge: group, user, authorized_key, copy with validate for the sudo rule, templates, blockinfile for /etc/hosts, apt and services; Redis's restart and nginx's reload are handlers. Two seams are left. Before the reload stands a command task, nginx -t, among the handlers: a shell command and a gap of the tool, whose validate checks one file and which has no module that tests a service's whole config. v2 adds a fourth play, for every host outside web, that uninstalls nginx and deletes the site's two paths with state: absent; nothing in Ansible undoes a role on a host that left its group. Order, that of the two handlers included, is given only by position."
     },
     "pyinfra": {
       "score": 3,

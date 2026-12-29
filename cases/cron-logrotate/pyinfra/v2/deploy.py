@@ -1,5 +1,3 @@
-# A nightly backup of /etc run by cron, and the application's log directory
-# with its logrotate policy.
 from pyinfra.operations import crontab, files
 
 files.put(
@@ -11,9 +9,8 @@ files.put(
     mode="755",
 )
 
-# Jobs go in root's crontab, each found by its command. No cron_name: removing
-# a named job leaves its "# pyinfra-name=" marker behind, and pyinfra then
-# takes the marker for the name of the job below it.
+# No cron_name: removing a named job leaves its marker behind, which pyinfra
+# then takes for the name of the job below it.
 crontab.crontab(
     name="Back up /etc every night",
     command="/usr/local/bin/backup-etc",
@@ -37,7 +34,6 @@ files.directory(
     mode="750",
 )
 
-# logrotate has no daemon: logrotate.timer reads the policy on each run.
 files.template(
     name="Rotate the application's logs",
     src="templates/bench-app.logrotate.j2",

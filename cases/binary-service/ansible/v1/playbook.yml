@@ -1,5 +1,3 @@
-# Prometheus node_exporter from its pinned release tarball, run by a system
-# user under systemd and restarted when the binary or the unit changes.
 - name: Prometheus node_exporter
   hosts: all
   gather_facts: false
@@ -19,7 +17,6 @@
         name: node_exporter
         system: true
 
-    # The account only runs the service: no home directory, no login.
     - name: Create the node_exporter user
       ansible.builtin.user:
         name: node_exporter
@@ -37,8 +34,6 @@
         group: root
         mode: "0755"
 
-    # The download is checked against the checksum before it is moved into
-    # place, and skipped when the file there already matches it.
     - name: Download the release tarball
       ansible.builtin.get_url:
         url: https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/{{ node_exporter_release }}.tar.gz
@@ -48,8 +43,6 @@
         group: root
         mode: "0644"
 
-    # Only the binary, straight into place. tar replaces the file rather than
-    # writing into the running one; the archive's files belong to uid 1001.
     - name: Install the node_exporter binary
       ansible.builtin.unarchive:
         src: /opt/node_exporter/{{ node_exporter_release }}.tar.gz
@@ -80,7 +73,6 @@
         enabled: true
 
   handlers:
-    # node_exporter has no reload. systemd rereads a changed unit first.
     - name: Restart node_exporter
       ansible.builtin.systemd_service:
         name: node_exporter

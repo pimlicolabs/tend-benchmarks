@@ -26,16 +26,13 @@ symlink "vhost" {
   target = file.vhost.path
 }
 
-# The package's default site.
 symlink "default_site" {
   path       = "/etc/nginx/sites-enabled/default"
   absent     = true
   depends_on = apt_package.nginx
 }
 
-# nginx has to accept its complete config, of which the vhost is only a part,
-# before it is reloaded or started. When it does not, the run fails with
-# nginx's own error, and nginx keeps serving the previous config.
+# Not the file's validate: nginx can only check its complete config.
 exec "nginx_test" {
   command      = "nginx -t"
   unless       = "nginx -t -q"

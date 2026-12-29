@@ -1,6 +1,3 @@
-# Kernel and resource tuning for a new server: a swap file, active now and at
-# boot, kernel parameters set live and persisted in a sysctl.d file, and the
-# open-files limit for every login.
 - name: Swap, kernel parameters and limits
   hosts: all
   gather_facts: false
@@ -11,8 +8,7 @@
     nofile_limit: 131072
 
   tasks:
-    # dd writes every block: swapon refuses a file with holes. Only root may
-    # read it, as it will hold memory.
+    # filesize writes every block: swapon refuses a file with holes.
     - name: Create the swap file
       community.general.filesize:
         path: /swapfile
@@ -22,8 +18,7 @@
         mode: "0600"
       register: swapfile
 
-    # Only a new file: mkswap on a swap file in use would destroy what is
-    # swapped out (a mode fix alone must not reformat it).
+    # Only a new file: mkswap on swap in use would destroy what is swapped out.
     - name: Format the swap file
       ansible.builtin.command: mkswap /swapfile
       when: swapfile.size_diff != 0
@@ -46,8 +41,6 @@
         opts: sw
         state: present
 
-    # Each parameter is written to the file and, when the running kernel has
-    # another value, set live: a value changed by hand is set back.
     - name: Tune kernel parameters
       ansible.posix.sysctl:
         name: "{{ item.key }}"
@@ -56,16 +49,12 @@
         sysctl_set: true
       loop: "{{ sysctl_settings | dict2items }}"
 
-    # Out of the file only: the running kernel keeps its value until the
-    # next boot.
     - name: Stop setting fs.file-max
       ansible.posix.sysctl:
         name: fs.file-max
         sysctl_file: /etc/sysctl.d/90-bench.conf
         state: absent
 
-    # pam_limits reads limits.d at each session start: nothing to reload.
-    # The `*` wildcard does not match root, which needs its own entries.
     - name: Raise the open-files limit for every user
       community.general.pam_limits:
         dest: /etc/security/limits.d/90-bench.conf
@@ -73,4 +62,5 @@
         limit_type: "{{ item.1 }}"
         limit_item: nofile
         value: "{{ nofile_limit }}"
+      # The * wildcard does not match root.
       loop: "{{ ['*', 'root'] | product(['soft', 'hard']) | list }}"

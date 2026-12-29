@@ -1,6 +1,3 @@
-# One config file per site, all from one template. A site that leaves the
-# list has its file deleted.
-
 locals {
   # tend has no range(), so the site numbers are listed.
   site_numbers = [
@@ -14,7 +11,6 @@ locals {
     71, 72, 73, 74, 75, 76, 77, 78, 79, 80,
   ]
 
-  # Site name => port: site-007 => 9007.
   sites = { for n in local.site_numbers : format("site-%03d", n) => 9000 + n }
 }
 

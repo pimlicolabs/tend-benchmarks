@@ -1,6 +1,3 @@
-# What each role gets. Which hosts there are, and the role of each, is in
-# hosts.json, which Terraform writes.
-
 group "all" {
   config = ["./base"]
 }
@@ -14,6 +11,7 @@ group "db" {
   vars   = { maxmemory = "64mb" }
 }
 
+# Terraform writes hosts.json.
 hosts {
   for_each = { for h in jsondecode(file("hosts.json")) : h.name => h }
   ssh      = each.value.address

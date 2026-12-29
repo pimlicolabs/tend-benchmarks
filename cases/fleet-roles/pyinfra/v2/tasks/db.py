@@ -1,5 +1,3 @@
-# The db role: Redis on localhost and the host's own address, with the memory
-# limit of the group.
 from pyinfra.operations import apt, files, systemd
 
 apt.packages(

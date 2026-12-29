@@ -1,6 +1,3 @@
-# PostgreSQL 16 from Ubuntu's archive, in the cluster 16/main the package
-# creates: a conf.d drop-in (restart), a pg_hba.conf rule (reload), and a role
-# and database for the application.
 import os
 
 from pyinfra.operations import apt, files, postgres, systemd
@@ -28,8 +25,6 @@ hba_rule = files.line(
     line="^host appdb app 10.0.0.0/8 scram-sha-256$",
 )
 
-# running=True is the default: a stopped server is started onto the new
-# settings rather than restarted.
 systemd.service(
     name="Restart PostgreSQL for the new settings",
     service="postgresql",
@@ -51,7 +46,6 @@ systemd.service(
     enabled=True,
 )
 
-# Over the local socket as the postgres superuser (peer authentication).
 # pyinfra cannot compare a stored password, so it sets it on every run.
 postgres.role(
     name="Create the application role",

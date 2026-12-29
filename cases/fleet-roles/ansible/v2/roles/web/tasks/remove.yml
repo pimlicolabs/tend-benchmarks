@@ -1,5 +1,3 @@
-# For a host that is no web host any more. The package stops nginx when it is
-# removed, so the site's files go last and need no reload.
 - name: Remove nginx
   ansible.builtin.apt:
     name: nginx

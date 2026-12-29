@@ -1,5 +1,3 @@
-# The first things done to a new server: the timezone, a few packages, a
-# message of the day, and a cap on the journal's disk usage.
 from io import StringIO
 
 from pyinfra import host
@@ -9,13 +7,12 @@ from pyinfra.operations import apt, files, server, systemd
 TIMEZONE = "Europe/Berlin"
 ROLE = "web"
 
-# timedatectl sets the /etc/localtime link; Ubuntu also keeps the zone's name
-# in /etc/timezone, which timedatectl leaves alone.
 server.timezone(
     name="Set the timezone",
     timezone=TIMEZONE,
 )
 
+# timedatectl leaves this file alone.
 files.put(
     name="Keep /etc/timezone in step",
     src=StringIO(f"{TIMEZONE}\n"),
@@ -60,7 +57,6 @@ journald_dropin = files.put(
     mode="644",
 )
 
-# journald has no reload: a changed drop-in takes a restart.
 systemd.service(
     name="Restart journald",
     service="systemd-journald",

@@ -1,6 +1,3 @@
-# PostgreSQL 16 from Ubuntu's archive, in the cluster 16/main the package
-# creates: a conf.d drop-in (restart), a pg_hba.conf rule (reload), and a role
-# and database for the application.
 - name: PostgreSQL server, role and database
   hosts: all
   gather_facts: false
@@ -34,7 +31,7 @@
         users: app
         address: 10.0.0.0/8
         method: scram-sha-256
-        # The module's rewrite leaves the file 0600 unless a mode is set.
+        # The module leaves the file 0600 unless a mode is set.
         mode: "0640"
       notify: Reload PostgreSQL
 
@@ -44,7 +41,6 @@
         state: started
         enabled: true
 
-    # Over the local socket as the postgres superuser (peer authentication).
     - name: Create the application role
       community.postgresql.postgresql_user:
         name: app

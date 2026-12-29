@@ -1,12 +1,8 @@
-# Admin access: members of the group admins log in with SSH keys only and may
-# sudo without a password, and sshd is hardened by a drop-in. Both config
-# files are validated before they replace anything.
 - name: Admin users and sshd hardening
   hosts: all
   gather_facts: false
 
   vars:
-    # Each admin's public keys, from files/, in authorized_keys order.
     admins:
       - name: alice
         ssh_keys:
@@ -20,8 +16,6 @@
       ansible.builtin.group:
         name: admins
 
-    # groups replaces the supplementary groups (append is false). useradd
-    # gives each account its private group, a 0750 home and no password.
     - name: Create the admin accounts
       ansible.builtin.user:
         name: "{{ item.name }}"
@@ -29,11 +23,10 @@
         groups: admins
       loop: "{{ admins }}"
 
-    # exclusive drops any key not listed. path is given so that --check works
-    # before the accounts exist.
     - name: Install the admins' SSH keys
       ansible.posix.authorized_key:
         user: "{{ item.name }}"
+        # Given so that --check works before the accounts exist.
         path: /home/{{ item.name }}/.ssh/authorized_keys
         key: "{{ query('ansible.builtin.file', *item.ssh_keys) | join('\n') }}"
         exclusive: true
@@ -48,8 +41,7 @@
         mode: "0440"
         validate: /usr/sbin/visudo -cf %s
 
-    # sshd keeps the first value it reads for each keyword, and this drop-in
-    # sorts before the image's own. Key logins keep working throughout.
+    # 10-: sshd keeps the first value it reads, and the image has drop-ins too.
     - name: Harden sshd
       ansible.builtin.copy:
         dest: /etc/ssh/sshd_config.d/10-hardening.conf
@@ -65,8 +57,7 @@
       notify: Reload sshd
 
   handlers:
-    # A reload, not a restart: the unit runs sshd -t first, and open sessions
-    # survive. Ubuntu socket-activates ssh, so the units stay as they are.
+    # A reload checks the config first, so a broken one leaves sshd running.
     - name: Reload sshd
       ansible.builtin.systemd_service:
         name: ssh

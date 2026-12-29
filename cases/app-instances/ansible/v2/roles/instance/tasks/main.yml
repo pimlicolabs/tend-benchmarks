@@ -1,11 +1,9 @@
-# One instance of the web service. Takes instance_name, instance_port and
-# instance_message.
+# Takes instance_name, instance_port and instance_message.
 - name: Create the group svc-{{ instance_name }}
   ansible.builtin.group:
     name: svc-{{ instance_name }}
     system: true
 
-# The account only runs the service: no home directory, no login.
 - name: Create the user svc-{{ instance_name }}
   ansible.builtin.user:
     name: svc-{{ instance_name }}
@@ -23,7 +21,6 @@
     group: svc-{{ instance_name }}
     mode: "0755"
 
-# http.server reads the page for every request: no restart.
 - name: Write the page of {{ instance_name }}
   ansible.builtin.copy:
     dest: /srv/{{ instance_name }}/index.html

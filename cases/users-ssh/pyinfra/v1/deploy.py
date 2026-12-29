@@ -1,7 +1,3 @@
-# Admin access: the group admins may sudo without a password, its members log
-# in with SSH keys only, and an sshd drop-in hardens the daemon. Both config
-# files are checked before they replace anything, and sshd is reloaded when its
-# drop-in changes.
 from hashlib import sha256
 from io import StringIO
 
@@ -9,7 +5,6 @@ from pyinfra import host
 from pyinfra.facts.files import Sha256File
 from pyinfra.operations import files, server, systemd
 
-# Each admin's public keys, from files/, in authorized_keys order.
 ADMINS = {
     "alice": ["files/alice.pub"],
     "bob": ["files/bob.pub"],
@@ -26,11 +21,7 @@ MaxAuthTries 3
 
 
 def put_validated(dest, content, mode, check):
-    """files.put has no validation step. When dest's content is out of date,
-    the new content is uploaded as a candidate in the temp directory, and only
-    once `check <candidate>` accepts it is the candidate moved over dest: a
-    rejected one fails the run and leaves dest as it was. Returns whether
-    dest changes."""
+    """files.put, but check has to accept the new file before it replaces dest."""
     changed = host.get_fact(Sha256File, path=dest) != sha256(content.encode()).hexdigest()
     if changed:
         candidate = host.get_temp_filename(dest)
@@ -61,9 +52,6 @@ server.group(
     group="admins",
 )
 
-# useradd gives each account its private group and no password; with
-# create_home, a home from /etc/skel, 0750 as Ubuntu's login.defs sets.
-# delete_keys: authorized_keys holds exactly these keys, in this order.
 for user, public_keys in ADMINS.items():
     server.user(
         name=f"Create the admin {user}",
@@ -82,8 +70,7 @@ put_validated(
     check="visudo -cf",
 )
 
-# The drop-in sorts before the image's own, and sshd keeps the first value it
-# reads for each keyword. Key logins keep working, so no one is locked out.
+# 10-: sshd keeps the first value it reads, and the image has drop-ins too.
 dropin_changed = put_validated(
     dest="/etc/ssh/sshd_config.d/10-hardening.conf",
     content=SSHD_HARDENING,
@@ -92,9 +79,7 @@ dropin_changed = put_validated(
 )
 
 if dropin_changed:
-    # Reload, not restart: sshd checks the whole config first, and open
-    # sessions survive. Ubuntu socket-activates ssh; the daemon serving this
-    # connection is ssh.service.
+    # A reload checks the config first, so a broken one leaves sshd running.
     systemd.service(
         name="Reload sshd",
         service="ssh",
