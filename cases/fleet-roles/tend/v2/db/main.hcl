@@ -20,5 +20,6 @@ file "redis_conf" {
 
 systemd_service "redis" {
   name         = "redis-server"
+  running      = true
   restarted_by = file.redis_conf
 }

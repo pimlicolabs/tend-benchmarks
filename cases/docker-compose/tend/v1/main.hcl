@@ -22,6 +22,7 @@ apt_package "docker" {
 systemd_service "docker" {
   for_each   = toset(["containerd", "docker"])
   name       = each.key
+  running    = true
   depends_on = apt_package.docker
 }
 

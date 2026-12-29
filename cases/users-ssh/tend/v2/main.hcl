@@ -64,6 +64,7 @@ file "sshd_hardening" {
 # A reload checks the config first, so a broken one leaves sshd running.
 systemd_service "ssh" {
   name        = "ssh"
+  running     = true
   enabled     = false # Ubuntu enables ssh.socket, which starts it
   reloaded_by = file.sshd_hardening
 }

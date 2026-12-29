@@ -42,5 +42,6 @@ exec "nginx_test" {
 
 systemd_service "nginx" {
   name        = "nginx"
+  running     = true
   reloaded_by = exec.nginx_test
 }

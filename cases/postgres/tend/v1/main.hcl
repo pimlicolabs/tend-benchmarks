@@ -25,6 +25,7 @@ file_line "pg_hba" {
 # The drop-in's settings take effect only when the server starts.
 systemd_service "postgresql" {
   name         = "postgresql"
+  running      = true
   restarted_by = file.postgresql_conf
   reloaded_by  = file_line.pg_hba
 }
