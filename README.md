@@ -19,9 +19,9 @@ for; the benchmark makes its own ssh key in `.state/` on first use.
 python3 -m http.server -d web/dist 8000
 ```
 
-To benchmark another tend version: `./bench run --tend-ref v0.4.0 --label tend-v0.4.0`
+To benchmark another tend version: `./bench run --tend-ref <ref> --label tend-<version>`
 (any git ref of the repository named in `bench.json`; the tend implementations
-here need v0.4.0 or later), then `./bench site`; the
+here need a tend with `range()`, which came after v0.4.0), then `./bench site`; the
 Runs page compares runs, and the select in the header shows one tend version
 everywhere: its measurements, and the code, notes and scores as they were in
 the commit it ran from. "Compare with" adds a second tend version next to
