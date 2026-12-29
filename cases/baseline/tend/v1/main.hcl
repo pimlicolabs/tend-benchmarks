@@ -1,3 +1,24 @@
+timezone "host" {
+  zone = "Europe/Berlin"
+}
+
+apt_package "baseline" {
+  for_each = toset(["unzip", "zip", "iotop", "acl"])
+  name     = each.key
+}
+
+locals {
+  role = "web"
+}
+
+file "motd" {
+  path = "/etc/motd"
+  content = templatefile("templates/motd.tmpl", {
+    hostname = host.hostname
+    role     = local.role
+  })
+}
+
 # A cap on the journal's disk usage, in a journald drop-in.
 
 directory "journald_conf_d" {

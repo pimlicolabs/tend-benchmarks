@@ -59,7 +59,7 @@ implementations never set them):
 
 | tool | entry | apply | dry run |
 |---|---|---|---|
-| tend | `*.hcl` in the directory | `tend apply -c <dir> --host bench@<ip> -y` | `tend plan --detailed-exitcode` |
+| tend | `main.hcl` | `tend apply -c <dir> --host bench@<ip> -y` | `tend plan --detailed-exitcode` |
 | ansible | `playbook.yml` (`hosts: all`) | `ansible-playbook -i <ip>, -u bench playbook.yml` with `tools/ansible/ansible.cfg` (become, pipelining) | `--check --diff` |
 | pyinfra | `deploy.py` | `pyinfra <ip> deploy.py --ssh-user bench --sudo -y` | `--dry --diff` |
 
@@ -77,10 +77,13 @@ Rules, the same for every tool:
   (`community.general`, `ansible.posix`, `community.docker`,
   `community.postgresql`, ...), no Galaxy roles; pyinfra's own operations and
   facts, no extra packages.
-- One entry point plus the files it needs (templates, static files). No
-  roles or module layouts for a single-purpose config. Two cases are not
-  single-purpose, and there the tool's own layout is used: directories that a
-  tend fleet file or `module` names, Ansible roles or task files kept in the
+- One entry point plus the files it needs (templates, static files): the
+  whole config is in `main.hcl`, `playbook.yml` or `deploy.py`. tend would
+  read every `.hcl` file of the directory, but the configs are compared side
+  by side, so each tool has one file. No roles or module layouts for a
+  single-purpose config. Two cases are not single-purpose, and there the
+  tool's own layout is used: directories that a tend fleet file or `module`
+  names, with one `main.hcl` in each, Ansible roles or task files kept in the
   implementation directory, Python modules or functions for pyinfra.
   - `app-instances` measures reuse: an instance is defined once, in the tool's
     own unit of reuse, and used once per instance.
