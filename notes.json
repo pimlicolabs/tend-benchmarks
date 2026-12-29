@@ -1303,15 +1303,10 @@
   "users-ssh": {
     "tend": {
       "attempts": 1,
-      "gaps": [
-        {
-          "missing": "Reloading a service in the run that starts managing it. ssh already runs on the host, so its systemd_service would be adopted, and tend fires no triggers for a resource it is creating or adopting. systemd_service \"ssh\" with trigger_action = \"reload\" would leave sshd on its old config after the first deploy.",
-          "workaround": "exec \"ssh_reload\": systemctl reload ssh, with unless = \"test /run/sshd.pid -nt <drop-in>\" (sshd rewrites its pid file when it starts and on every reload) and triggered_by = [file.sshd_hardening] for later runs that change the drop-in. It is irreversible."
-        }
-      ],
+      "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "One map from admin to key files drives the group membership, the accounts, the homes and the keys. v2 edits the map and one sshd setting; tend deletes bob's account, private group and home because he left the map. The home goes with everything in it, also files tend does not manage (tried on a droplet).\n\nauthorized_keys is a file resource, not authorized_key: the spec wants the file to hold exactly the listed keys, in order. authorized_key manages one line and leaves the others alone, so a key added by hand would stay and never show in a plan. The Ansible and pyinfra versions make the file exact too (exclusive, delete_keys). The user resource does not create the home, so the home and .ssh are directory resources.\n\nThe sshd reload is an exec, because a systemd_service fires no trigger in the run that starts managing it (seen on a droplet in nginx-site with tend main 195d639). Its guard compares sshd's pid file with the drop-in, and still holds after a reboot. Both config files are validated by file.validate before they replace anything.\n\nUnchanged for tend main 195d639 except for the rename of triggers to triggered_by. Dev-droplet scenario by the implementer against tend main 195d639, seconds (changes): check_fresh 1.5 s (12), apply_v1 1.4 s (12), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 0.9 s (3), drift_fix 1.2 s (3), apply_v2 1.4 s (11), noop_v2 0.9 s (0). The review's run on a fresh droplet had the same changes and every property true; its times (2.5 to 4.4 s) are not comparable, because another scenario ran at the same time. Static: 60 lines, 8 resources, 1 exec, 9 lines changed for v2, 0 removal steps.",
+      "notes": "Changed for tend 18e28fc: the reload of sshd is a systemd_service with reloaded_by = file.sshd_hardening. Before, it was an exec with a guard that compared sshd's pid file with the drop-in, because tend ran no trigger in the run that started to manage a service. Since tendctl #59 a service that already runs gets its trigger action in that same run. That was the only gap, and the config has no exec any more.\n\nenabled = false says what the image has: Ubuntu enables ssh.socket, which starts ssh.service. tend changes nothing about how ssh starts: after v1, v2 and a reboot ssh.service was still disabled and ssh.socket enabled.\n\nOne map from admin to key files drives the group membership, the accounts, the homes and the keys. v2 edits the map and one sshd setting; tend deletes bob's account, private group and home because he left the map. The home goes with everything in it.\n\nauthorized_keys is a file resource, not authorized_key: the spec wants the file to hold exactly the listed keys, in order. authorized_key manages one line and leaves the others alone, so a key added by hand would stay and never show in a plan. The Ansible and pyinfra versions make the file exact too (exclusive, delete_keys). The user resource does not create the home, so the home and .ssh are directory resources. Both config files are validated by file.validate before they replace anything.\n\nTried on a droplet beyond the scenario: after a reboot the plan shows no changes and verify passes; going from v2 back to v1 deletes carol and brings bob back, and verify passes. The fleet case, which applies this v1 to three hosts at once, passes too: 36 changes, then 0.\n\nThe implementation as it was for 195d639 also passes every check on 18e28fc, with the same number of changes in each step.\n\nDev-droplet scenario of the final code against tend 18e28fc, seconds (changes): check_fresh 1.6 s (12), apply_v1 1.6 s (12), noop_v1 1.0 s (0), check_clean 1.0 s (0), drift_check 1.0 s (3), drift_fix 1.2 s (3), apply_v2 1.4 s (11), noop_v2 1.0 s (0). Static: 59 lines, 8 resources, 0 execs, 9 lines changed for v2, 0 removal steps.",
       "implementer_summary": {
         "check_fresh": true,
         "apply_v1": true,
@@ -1323,20 +1318,21 @@
         "idempotent_v2": true
       },
       "review": [
-        "No defects found; the config is unchanged. Membership, accounts, homes and keys match the spec and the exact authorized_keys of the other two tools, both files are validated before they replace anything, and sshd is reloaded, not restarted, only when the drop-in changes.",
-        "Checked beyond the scenario on a droplet: after a reboot the plan shows no changes (sshd rewrites its pid file when it starts, so the guard holds), and going from v2 back to v1 deleted carol's account, group and home although the home held files that tend does not manage, as the comment on local.admins promises. verify.sh passed after both."
+        "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The accounts, homes, keys and the sudo rule are as they were; only the reload changed, from a guarded exec to reloaded_by on the service. It is a reload and not a restart, as the spec asks.",
+        "One difference from the other two: they only reload ssh.service, while this config also states that it is not enabled and that it runs. That is what the image has and what verify.sh checks, so nothing is enabled, disabled, started or stopped. Where ssh.service was enabled by hand, tend shows it and disables it again (tried); the other two do not look.",
+        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts, and so did the fleet case, which uses v1."
       ],
       "equivalent": true,
       "idiomatic": true,
       "reviewer_summary": {
-        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true
+        "idempotent_v2": true,
+        "check_fresh": true
       }
     },
     "ansible": {

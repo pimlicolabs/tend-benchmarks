@@ -155,8 +155,8 @@
   },
   "users-ssh": {
     "tend": {
-      "score": 4,
-      "rationale": "The group, accounts, homes, key files, sudo rule and sshd drop-in are resources over one map of admins, ordered by references, with validation given as an attribute of the file. Replacing bob with carol in the map deletes his account, group and home, so the removal is only a deleted declaration. The seam is the reload of sshd: an exec with a trigger from the drop-in and a guard that compares sshd's pid file with it. The tool has a reload trigger on services, but it does not fire in the run that starts managing one, so the first deploy would miss it. One guarded command makes it a 4."
+      "score": 5,
+      "rationale": "Only end state. One map of admins and their keys drives `user`, the two `directory` resources and the `authorized_keys` `file` through `for_each`; v2 edits the map, and taking `bob` out of it is what deletes his account, group and home. Both validations are the `validate` attribute of `file` (`visudo -cf %s`, `sshd -t -f %s`), the tool's own hook and not a command step. The reload is `reloaded_by` on a `systemd_service` for ssh: a reference on a declared service, with no shell command and no guard. There is no `exec`, no explicit absence and no condition on the run; the order comes from references."
     },
     "ansible": {
       "score": 4,
