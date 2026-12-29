@@ -247,16 +247,16 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "Both jobs are cron_job resources in root's crontab: the schedule and the command are attributes, and tend finds each entry by the comment line it writes above it. v2 deletes cleanup_tmp.hcl and tend deletes the entry; the new backup time is an update in place. The log directory has on_remove = \"forget\", because removing a directory from the config otherwise deletes it with the logs in it. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.4 s (5), apply_v1 1.3 s (5), noop_v1 1.1 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.2 s (1), apply_v2 1.1 s (3: 2 updates, 1 delete), noop_v2 1.6 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
+      "notes": "Both jobs are cron_job resources in root's crontab: the schedule and the command are attributes, and tend finds each entry by the comment line it writes above it. v2 deletes cleanup_tmp.hcl and tend deletes the entry; the new backup time is an update in place. The log directory has on_remove = \"forget\", because removing a directory from the config otherwise deletes it with the logs in it. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.4 s (5), apply_v1 1.1 s (5), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 1.0 s (1), drift_fix 1.1 s (1), apply_v2 1.1 s (3: 2 updates, 1 delete), noop_v2 1.0 s (0). The scenario was started from a shared, busy machine, so do not compare these times with other runs. Static: 39 lines, 5 resources, 0 exec, 10 lines changed for v2.",
       "implementer_summary": {
+        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
         "No findings in the review for tend main 195d639, made by an agent that did not write the config, against the spec, verify.sh and the other two tools' versions. The config was not changed. The full scenario on a fresh droplet passed every check."
@@ -338,16 +338,16 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "The docker provider (provider \"docker\" {}) replaces both execs: docker_compose for the project and docker_image for its image. No escape hatches are left. compose up would pull the image by itself, but Compose never deletes the image of a container it replaced. With docker_image, a new tag replaces the resource: tend pulls v1.11.0, writes the file, has Compose recreate the container, and deletes v1.10.4 last. So v2 is an edit of the two locals, with no removal step. The template takes docker_image.whoami.name and docker_compose takes file.whoami_compose.path. These references order image, file and project; only the image needs depends_on, on the docker service. On a fresh host, where Docker is not installed, the plan shows all 13 resources as new, and one apply installs Docker and starts the project. docker_compose compares each service's state and config hash with the file, so it sees docker compose down (the case's drift). Tried by hand as well, all seen and repaired: a container stopped with docker stop, a compose file edited and brought up by hand, and the image's tag removed from the host. When v2 fails halfway because port 8081 is taken, v1.10.4 stays in tend's state, and the next apply starts the project and deletes that image. The app was back and v2 verified after a reboot. Pitfall: the first plan or apply after one that created or replaced docker_image reports 0 changes but says \"An apply records what the config now says about docker_image.whoami\", and plan --detailed-exitcode then exits 2. This is a bug in tend, not in the config, and the next apply clears it. The scenario's properties do not show it, because its clean check runs after the no-op apply. docker_compose waits one second after compose up and checks that the services still run, which is part of why the drift fix and v2 take longer than with the execs (2.6 s and 4.0 s then, against tend 4cfb9b7). Dev-droplet scenario against tend main 195d639, the reviewer's run, seconds (changes): check_fresh 1.8 s (13), apply_v1 36.3 s (13), noop_v1 2.5 s (0), check_clean 1.7 s (0), drift_check 1.6 s (1), drift_fix 4.8 s (1), apply_v2 7.2 s (3), noop_v2 2.5 s (0). Static: 65 lines (58 config, 7 template), 9 resources, 0 exec, 4 lines changed for v2, 0 explicit removals.",
+      "notes": "The docker provider (provider \"docker\" {}) does the project (docker_compose) and its image (docker_image). There are no escape hatches. compose up would pull the image by itself, but Compose never deletes the image of a container it replaced. With docker_image, a new tag replaces the resource: tend pulls v1.11.0, writes the file, has Compose recreate the container, and deletes v1.10.4 last. So v2 is an edit of the two locals, with no removal step. The template takes docker_image.whoami.name and docker_compose takes file.whoami_compose.path. These references order image, file and project; only the image needs depends_on, on the docker service. On a fresh host, where Docker is not installed, the plan shows all 13 resources as new, and one apply installs Docker and starts the project. docker_compose compares each service's state and config hash with the file, so it sees docker compose down (the case's drift).\n\nFor tend 18e28fc the config is the one written for 195d639: nothing in it had to change. Tried by hand with 18e28fc, all seen and repaired: a container stopped with docker stop, and the image's tag removed from the host. When v2 fails halfway because port 8081 is taken, v1.10.4 stays in tend's state, and the next apply starts the project and deletes that image. After a reboot the app was back, v2 verified and the plan was empty. A changed port alone recreates the container and leaves the image alone, and going back from v2 to v1 works too (tried with v0.4.0). The pitfall that was listed here is fixed: plan --detailed-exitcode right after an apply that pulled the image now says \"No changes\" and exits 0 (tendctl #74; it was 2).\n\ndocker_compose waits one second after compose up and checks that the services still run, which is part of the time of the drift fix and of v2.\n\nDev-droplet scenario against tend 18e28fc, seconds (changes): check_fresh 1.9 s (13), apply_v1 31.4 s (13), noop_v1 1.6 s (0), check_clean 1.6 s (0), drift_check 1.5 s (1), drift_fix 4.3 s (1), apply_v2 6.6 s (3), noop_v2 1.6 s (0). Static: 65 lines (58 config, 7 template), 9 resources, 0 exec, 4 lines changed for v2, 0 explicit removals.",
       "implementer_summary": {
+        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
         "No findings against the config, and it was not changed. It was checked against spec.md, verify.sh and the other two tools' versions. Order, ownership, the pinned key, recreation on change, and the removal of the old port and image are all covered, and the comments are true for a new reader.",
@@ -455,25 +455,22 @@
           "workaround": "file_line with for_each on /etc/default/ufw keeps DEFAULT_INPUT_POLICY=\"DROP\" and DEFAULT_OUTPUT_POLICY=\"ACCEPT\", and is in the firewall's triggered_by, which reloads the saved rules when a line changes. No exec."
         }
       ],
-      "limitations": [
-        "Outside the scenario: on a host where ufw is already on with other default policies, the first apply corrects /etc/default/ufw but does not reload ufw, because tend fires no trigger in the run that adopts the firewall. The live policy then stays wrong until the next reload or reboot, and plans report no changes. The benchmark's hosts start with ufw inactive, so no check is affected."
-      ],
+      "limitations": [],
       "spec_changes": [],
-      "notes": "firewall and firewall_port manage ufw without an exec: rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. file_line states the two default policies, and a change to them on a managed host reloads the firewall through triggered_by. v2 drops 80 from the set, and tend deletes the rule, saved and live, while the firewall stays on. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.7 s (7), apply_v1 3.1 s (7), noop_v1 1.2 s (0), check_clean 1.1 s (0), drift_check 1.1 s (1), drift_fix 1.8 s (1), apply_v2 2.2 s (2), noop_v2 1.1 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
+      "notes": "firewall and firewall_port manage ufw without an exec: rules are ports and sources instead of ufw arguments. depends_on puts the port rules, ssh's among them, before the firewall is turned on; the resource also refuses to turn on a firewall that lets no ssh in. file_line states the two default policies, and a change to them reloads the firewall through triggered_by. v2 drops 80 from the set, and tend deletes the rule, saved and live, while the firewall stays on.\n\nFor tend 18e28fc the config is the one written for 195d639: nothing in it had to change, and nothing that tend has gained since replaces a part of it. The gap is still there (the type maps every incoming policy but ACCEPT to deny, and does not read the outgoing one). The limitation that was listed here is gone: on a host where ufw was on before tend, with both policies set to reject, the first apply now corrects /etc/default/ufw and reloads ufw, because a trigger is owed until it ran (tendctl #59). Tried by hand: the live policies were right after that one apply, and the next plan was empty.\n\nDev-droplet scenario against tend 18e28fc, seconds (changes): check_fresh 1.6 s (7), apply_v1 3.6 s (7), noop_v1 1.5 s (0), check_clean 1.0 s (0), drift_check 1.1 s (1), drift_fix 1.7 s (1), apply_v2 2.0 s (2), noop_v2 1.0 s (0). Static: 22 lines, 4 resources, 0 exec, 9 lines changed for v2.",
       "implementer_summary": {
+        "check_fresh": true,
         "apply_v1": true,
         "idempotent_v1": true,
         "clean_check_empty": true,
         "drift_detected": true,
         "drift_fixed": true,
         "apply_v2": true,
-        "idempotent_v2": true,
-        "check_fresh": true
+        "idempotent_v2": true
       },
       "review": [
         "No defect found in the config and nothing changed. The port rules, ssh's among them, are in before ufw is turned on, v2 deletes only the 80/tcp rule on the running firewall, and the comments are true.",
-        "Checked on the droplet beyond the scenario, with v2. `ufw default reject outgoing` made by hand on a managed host is repaired in the file and live, through triggered_by. After a reboot there are no changes and verify passes.",
-        "One case outside the spec fails: a host that tend does not manage yet, with ufw already on and its outgoing policy set to reject. The first apply corrects /etc/default/ufw but does not reload, so the live policy stays wrong and later plans report no changes. Not worked around, because the spec starts from an inactive ufw and the cause is tend's rule on triggers in the run that adopts a resource. Recorded as a limitation and a tend bug."
+        "Checked on a droplet beyond the scenario, with tend 18e28fc. Both default policies set to reject by hand on a managed host are repaired in the file and live, through triggered_by. After v2 and a reboot there are no changes and verify passes."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -728,7 +725,7 @@
       "gaps": [],
       "limitations": [],
       "spec_changes": [],
-      "notes": "One file_block for /etc/hosts and two file_line resources, for APP_ENV and UMASK; each v2 change is an update in place. The marker is given so that the block's markers are the spec's; tend's default marker names tend. hosts_entry is not used: it writes single lines without markers, and also edits cloud-init's hosts template, while the spec wants a marked block and the rest of the file as the template renders it. On DigitalOcean cloud-init rewrites /etc/hosts at every boot, which drops the block until the next apply; the spec leaves this out of scope, and it is the same for all three tools. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.4 s (3), apply_v1 1.1 s (3), noop_v1 1.0 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.1 s (2), apply_v2 1.1 s (2), noop_v2 1.1 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One file_block for /etc/hosts and two file_line resources, for APP_ENV and UMASK; each v2 change is an update in place. The marker is given so that the block's markers are the spec's; tend's default marker names tend. hosts_entry is not used: it writes single lines without markers, and also edits cloud-init's hosts template, while the spec wants a marked block and the rest of the file as the template renders it. The block stays over a reboot: on this image cloud-init writes /etc/hosts once per instance (tried, with verify and an empty plan after it). The plan of the first deploy now prints the lines of the new block too; with tend main 195d639 it printed only those of the two file_lines. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.4 s (3), apply_v1 1.1 s (3), noop_v1 0.9 s (0), check_clean 0.9 s (0), drift_check 0.9 s (2), drift_fix 1.0 s (2), apply_v2 1.0 s (2), noop_v2 0.9 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 18 lines, 3 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -796,7 +793,7 @@
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "One directory resource for /etc/bench/sites and one file resource with for_each over local.sites (name => port) and templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend deletes sites 081-100 when they leave the list. v2 edits the template and deletes two lines of the number list, with no explicit removal step. Unchanged for tend main 195d639: there is still no range(), and modules, typed variables and fileset would not shorten a list of numbers. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 2.4 s (101), apply_v1 2.2 s (101), noop_v1 1.6 s (0), check_clean 2.0 s (0), drift_check 1.4 s (10), drift_fix 1.3 s (10), apply_v2 1.7 s (100: 80 updates, 20 deletes), noop_v2 1.0 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
+      "notes": "One directory resource for /etc/bench/sites and one file resource with for_each over local.sites (name => port) and templatefile. tend creates the missing parent /etc/bench as root:root 0755 by itself, so it has no resource of its own. There is no purge_unmanaged: the spec does not ask for it, and tend deletes sites 081-100 when they leave the list. v2 edits the template and deletes two lines of the number list, with no explicit removal step. Unchanged for tend main 18e28fc: there is still no range(), and nothing new since 195d639 shortens a list of numbers. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 3.1 s (101), apply_v1 3.0 s (101), noop_v1 1.9 s (0), check_clean 2.4 s (0), drift_check 2.1 s (10), drift_fix 2.1 s (10), apply_v2 1.8 s (100: 80 updates, 20 deletes), noop_v2 2.3 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 31 lines, 2 resources, 0 exec, 5 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
@@ -1167,7 +1164,7 @@
       ],
       "limitations": [],
       "spec_changes": [],
-      "notes": "swap_file makes the swap file, turns it on and writes the fstab line. The kernel parameters are a file resource plus one exec with for_each, because of the file name the spec fixes (see the gap); the exec's unless compares the running kernel, so a value changed by hand is found and set back although no file changed. A new value changes the exec's unless, so v2's two retuned parameters are planned as replacements; the exec is irreversible, so dropping fs.file-max runs nothing on the host and leaves its live value, as the spec allows. swap_file turns the swap back on after the drift with an update in place. Unchanged for tend main 195d639. Dev-droplet scenario against tend main 195d639, seconds (changes): check_fresh 1.5 s (6), apply_v1 2.2 s (6), noop_v1 1.7 s (0), check_clean 1.3 s (0), drift_check 1.4 s (2), drift_fix 1.4 s (2), apply_v2 1.7 s (5: 2 updates, 2 replacements, 1 delete), noop_v2 1.5 s (0). Four scenarios ran at the same time from one shared machine, so these times are not comparable with earlier ones. Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
+      "notes": "swap_file makes the swap file, turns it on and writes the fstab line. The kernel parameters are a file resource plus one exec with for_each, because of the file name the spec fixes (see the gap); the exec's unless compares the running kernel, so a value changed by hand is found and set back although no file changed. A new value changes the exec's command and unless, and tend knows an exec by its name in the config, so v2's two retuned parameters are planned as updates that say `runs its command` (with tend main 195d639 they were replacements). The exec is irreversible, so dropping fs.file-max runs nothing on the host and leaves its live value, as the spec allows; the plan says `its value stays` and counts it as a delete. swap_file turns the swap back on after the drift with an update in place. Unchanged for tend main 18e28fc. Dev-droplet scenario against tend main 18e28fc, seconds (changes): check_fresh 1.5 s (6), apply_v1 1.9 s (6), noop_v1 1.0 s (0), check_clean 1.1 s (0), drift_check 1.4 s (2), drift_fix 1.5 s (2), apply_v2 1.3 s (5: 4 updates, 1 delete), noop_v2 1.1 s (0). The scenario was started from a shared, busy machine, so these times are not comparable with those of a run. Static: 33 lines, 4 resources, 1 exec, 7 lines changed for v2.",
       "implementer_summary": {
         "apply_v1": true,
         "idempotent_v1": true,
