@@ -10,11 +10,19 @@ Per case, tool and version:
   escapes      units that run arbitrary shell: tend exec, Ansible
                command/shell/raw/script, pyinfra server.shell/script
   removals     units whose job is to remove something: Ansible state: absent
-               or delete: true, pyinfra present=False, and in every tool a
-               shell escape hatch whose command removes something (tend's
-               resources remove themselves when they leave the config)
+               or delete: true, pyinfra present=False, a tend removed block
+               that deletes, and in every tool a shell escape hatch whose
+               command removes something (tend's resources remove themselves
+               when they leave the config)
 and per case and tool: the size of the v1 -> v2 edit (lines added + removed)
 and removal_steps_added, the removal units v2 has beyond v1's.
+
+Files in subdirectories (a tend module or a fleet's config directories, an
+Ansible role, a pyinfra package) count as those at the top do. Two things are
+no units, in any tool: the call of a reusable unit (a tend module block, an
+Ansible include_role or include_tasks, a call of a Python function), since
+the steps to read are inside it and are counted there, once; and what lists
+hosts (the blocks of a tend fleet file, an inventory).
 """
 import ast
 import difflib
@@ -28,7 +36,9 @@ import tokenize
 from .paths import CASES, TOOLS, list_cases, case_meta, config
 from .tools import TOOL_NAMES
 
-CODE_EXT = {"tend": {".hcl"}, "ansible": {".yml", ".yaml"}, "pyinfra": {".py"}}
+# Python in an Ansible implementation is an inventory script or a plugin: code
+# as pyinfra's inventory.py is.
+CODE_EXT = {"tend": {".hcl"}, "ansible": {".yml", ".yaml", ".py"}, "pyinfra": {".py"}}
 TEMPLATE_EXT = {".j2", ".jinja", ".jinja2", ".tmpl", ".tftpl", ".tpl"}
 
 
@@ -86,11 +96,13 @@ def _strip(lines, kind, ext):
 
 def _kind(tool, rel, templated):
     """Where a file sits decides first (files/ holds static files, templates/
-    templates), then what references it, then its extension."""
+    templates, at the top or in a role or module), then what references it,
+    then its extension."""
     ext = os.path.splitext(rel)[1]
-    if rel.startswith("files/"):
+    dirs = rel.split("/")[:-1]
+    if "files" in dirs:
         return "asset"
-    if rel.startswith("templates/") or rel in templated:
+    if "templates" in dirs or rel in templated:
         return "template"
     if ext in CODE_EXT[tool]:
         return "code"
@@ -101,7 +113,9 @@ def _kind(tool, rel, templated):
 
 def _files(d):
     out = []
-    for dirpath, _, files in os.walk(d):
+    for dirpath, dirs, files in os.walk(d):
+        if "__pycache__" in dirs:
+            dirs.remove("__pycache__")  # left by a run of pyinfra
         for f in sorted(files):
             p = os.path.join(dirpath, f)
             out.append(os.path.relpath(p, d))
@@ -118,8 +132,9 @@ def _read(p):
 
 # --- units and escapes per tool -------------------------------------------
 
-TEND_BLOCK = re.compile(r'^([a-z_]+)\s+"([^"]+)"\s*\{', re.M)
-TEND_NON_RESOURCES = {"variable", "output", "provider"}
+# A resource, or an import or removed block, which has no name of its own.
+TEND_BLOCK = re.compile(r'^(?:([a-z_]+)\s+"([^"]+)"|(import|removed))\s*\{', re.M)
+TEND_NON_RESOURCES = {"variable", "output", "provider", "module"}
 
 
 # A shell command whose job is to remove something, in any tool.
@@ -134,7 +149,7 @@ def _tend_blocks(text):
     out = []
     for m in TEND_BLOCK.finditer(text):
         end = re.compile(r"^\}", re.M).search(text, m.end())
-        out.append((m.group(1), text[m.end():end.start() if end else len(text)]))
+        out.append((m.group(1) or m.group(3), text[m.end():end.start() if end else len(text)]))
     return out
 
 
@@ -152,6 +167,9 @@ def _tend_units(texts):
                 cmd = re.search(r"^\s*command\s*=\s*(.+?)(?=^\s*\w+\s*=|\Z)", body, re.M | re.S)
                 if cmd and REMOVAL_CMD.search(cmd.group(1)):
                     removals += 1
+            elif typ == "removed" and re.search(r'^\s*on_remove\s*=\s*"delete"', body, re.M):
+                # the config says what to delete, as state: absent does
+                removals += 1
     return {"units": units, "escapes": escapes, "removals": removals}
 
 
@@ -164,6 +182,7 @@ KEYWORDS = {"name","when","loop","with_items","with_dict","with_fileglob","regis
   "block","rescue","always","throttle","timeout","any_errors_fatal","module_defaults","collections",
   "with_together","with_subelements","with_nested","debugger","async","poll"}
 ESC = {"command","shell","raw","script"}
+CALLS = {"include_role","import_role","include_tasks","import_tasks"}
 def module(task):
     for k in task:
         if k not in KEYWORDS and not k.startswith("with_"):
@@ -179,8 +198,10 @@ def walk(tasks, acc):
         m = module(t)
         if m is None:
             continue
-        acc["units"] += 1
         short = m.split(".")[-1]
+        if short in CALLS:
+            continue
+        acc["units"] += 1
         if short in ESC:
             acc["escapes"] += 1
             if REMOVAL_CMD.search(json.dumps(t[m])):
@@ -257,8 +278,10 @@ def impl_metrics(case, tool, version):
     if tool == "tend":
         for r, t in texts.items():
             if r.endswith(".hcl"):
-                templated.update(re.findall(r'templatefile\(\s*"([^"]+)"', t))
-                templated.update(re.findall(r'templatefile\(\s*"\$\{path\.module\}/([^"]+)"', t))
+                # a path is relative to the directory of the file that names it
+                for m in (re.findall(r'templatefile\(\s*"([^"$]+)"', t)
+                          + re.findall(r'templatefile\(\s*"\$\{path\.module\}/([^"]+)"', t)):
+                    templated.add(os.path.normpath(os.path.join(os.path.dirname(r), m)))
     files, totals, chars = [], {"code": 0, "template": 0, "asset": 0}, 0
     for r in rels:
         kind = _kind(tool, r, templated)
@@ -267,13 +290,15 @@ def impl_metrics(case, tool, version):
         if kind != "asset":
             chars += sum(len(re.sub(r"\s", "", l)) for l in lines)
         files.append({"path": r, "kind": kind, "lines": len(lines)})
-    code_paths = [os.path.join(d, f["path"]) for f in files if f["kind"] == "code"]
+    code = [f["path"] for f in files if f["kind"] == "code"]
     if tool == "tend":
-        u = _tend_units([texts[f["path"]] for f in files if f["kind"] == "code"])
+        # the blocks of a fleet file name hosts and groups, not resources
+        fleet = {"fleet.hcl"} if "fleet" in case_meta(case) else set()
+        u = _tend_units([texts[r] for r in code if r not in fleet])
     elif tool == "ansible":
-        u = _ansible_units(code_paths)
+        u = _ansible_units([os.path.join(d, r) for r in code if not r.endswith(".py")])
     else:
-        u = _pyinfra_units([texts[f["path"]] for f in files if f["kind"] == "code"])
+        u = _pyinfra_units([texts[r] for r in code])
     return {"files": files, "lines": totals, "lines_total": totals["code"] + totals["template"],
             "chars": chars, **u}
 
