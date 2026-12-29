@@ -44,7 +44,7 @@
   "cron-logrotate": {
     "tend": {
       "score": 5,
-      "rationale": "The script, the two cron_job resources, the log directory and the logrotate file are all resources, with no exec and no triggers. The references between them (the job's command is the script's path, the policy uses the directory's path) give the order, and v2 removes the cleanup job by deleting its file from the config."
+      "rationale": "The script, the two cron_job resources, the log directory and the logrotate file are all resources, with no exec and no triggers. The references between them (the job's command is the script's path, the policy uses the directory's path) give the order, and v2 removes the cleanup job by deleting its block from the config."
     },
     "ansible": {
       "score": 4,

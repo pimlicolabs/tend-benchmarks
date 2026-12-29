@@ -1,3 +1,18 @@
+# A nightly archive of /etc; the script keeps the newest 7.
+
+file "backup_etc" {
+  path    = "/usr/local/bin/backup-etc"
+  mode    = "0755"
+  content = file("files/backup-etc")
+}
+
+cron_job "backup_etc" {
+  name     = "backup-etc"
+  user     = "root"
+  schedule = "15 3 * * *"
+  command  = file.backup_etc.path
+}
+
 # The application's log directory and its rotation policy, which logrotate
 # reads each time logrotate.timer runs it.
 

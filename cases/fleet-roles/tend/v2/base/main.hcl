@@ -49,3 +49,27 @@ file "ops_sudoers" {
   content  = "%${group.ops.name} ALL=(ALL) NOPASSWD:ALL\n"
   validate = "visudo -cf %s"
 }
+
+variable "role" {
+  description = "What the host is for: the name of its group in the fleet file."
+}
+
+file "motd" {
+  path = "/etc/motd"
+  content = templatefile("templates/motd.tmpl", {
+    name = fleet.host.name
+    role = var.role
+  })
+}
+
+# Every host finds the others, and itself, by name.
+
+variable "address" {
+  description = "The host's address. The configs of other hosts read it from fleet."
+}
+
+hosts_entry "fleet" {
+  for_each = fleet.hosts
+  address  = each.value.vars.address
+  names    = [each.key]
+}

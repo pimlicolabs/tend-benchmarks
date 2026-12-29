@@ -6,6 +6,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const BASE = ['tend', 'ansible', 'pyinfra'];
 let TOOLS = BASE;
 const NAME = {tend: 'tend', ansible: 'Ansible', pyinfra: 'pyinfra'};
+// What each tool calls a step of its config.
+const UNIT = {tend: 'resource', tend2: 'resource', ansible: 'task', pyinfra: 'operation'};
 const STEP = {
   check_fresh: ['Preview on a fresh host', 'Dry run of v1 before anything is there'],
   apply_v1: ['First deploy', 'Apply v1 to a fresh host'],
@@ -30,7 +32,7 @@ const PROP = {
 // (the code, notes and scores as they were when it ran), with the second's
 // tend added as 'tend2'.
 let D = null, RUN = null, SEL = {run: null, cmp: null};
-const ui = {tool: 'tend', view: 'v1'};
+const ui = {view: 'v1'};
 
 const secs = x => x == null ? '–' : x < 60 ? `${x < 10 ? x.toFixed(1) : Math.round(x)} s` : `${Math.floor(x / 60)} m ${String(Math.round(x % 60)).padStart(2, '0')} s`;
 const num = x => x == null ? '–' : String(x);
@@ -245,6 +247,7 @@ function overview() {
       ${lead.map(p => `<p class="lead" style="margin-top:12px">${esc(p)}</p>`).join('')}
       <p class="meta">${esc(env)}</p>
       <div class="legend" style="margin-top:18px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]} ${esc(versionOf(t))}</span>`).join('')}</div>
+      <p style="margin-top:18px"><a href="#configs">See the configs side by side</a></p>
     </div>
     <div class="board">${board}</div>
   </div></section>
@@ -277,29 +280,80 @@ function casesView() {
 
 function codeBlock(text) { return `<pre>${esc(text)}</pre>`; }
 
-function diffBlock(text) {
-  if (!text) return '<p class="note">v2 is identical to v1.</p>';
-  return `<pre class="diff">${text.split('\n').map(l => {
-    const cls = l.startsWith('@@') ? 'hunk' : (l.startsWith('+') && !l.startsWith('+++')) ? 'add' : (l.startsWith('-') && !l.startsWith('---')) ? 'del' : '';
-    return cls ? `<span class="${cls}">${esc(l)}</span>` : esc(l);
-  }).join('\n')}</pre>`;
+// Strings and comments in the tools' own languages. Templates and assets stay
+// plain: there a '#' or a quote can mean anything.
+const TOKEN = /"""[\s\S]*?"""|<<-?(\w+)\n[\s\S]*?\n[ \t]*\1\b|"(?:\\.|[^"\\\n])*"|(?<!\w)'(?:\\.|[^'\\\n])*'|(?<=^|\s)#.*/gm;
+
+// Code for a narrow column: a long line wraps, and goes on two characters
+// deeper than it began. cls gives a line a class.
+function wrapBlock(text, {tokens = false, cls = () => ''} = {}) {
+  const src = String(text ?? '').replace(/\n+$/, '');
+  let html = '', at = 0;
+  const put = (s, c) => { html += s.split('\n').map(x => c && x ? `<span class="${c}">${esc(x)}</span>` : esc(x)).join('\n'); };
+  if (tokens) for (const m of src.matchAll(TOKEN)) {
+    put(src.slice(at, m.index));
+    put(m[0], m[0][0] === '#' ? 'cmt' : 'str');
+    at = m.index + m[0].length;
+  }
+  put(src.slice(at));
+  const raw = src.split('\n');
+  return `<pre class="cfg">${html.split('\n').map((l, i) => `<span class="ln ${cls(raw[i])}" style="--in:${raw[i].match(/^\s*/)[0].length + 2}ch">${l}\n</span>`).join('')}</pre>`;
 }
 
+function diffBlock(text) {
+  if (!text) return '<p class="note">v2 is identical to v1.</p>';
+  return wrapBlock(text, {cls: l => l.startsWith('@@') ? 'hunk' : (l.startsWith('+') && !l.startsWith('+++')) ? 'add' : (l.startsWith('-') && !l.startsWith('---')) ? 'del' : ''});
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function fileBlock(f, lines) {
+  if (f.kind === 'asset') return `<details class="inline"><summary><code>${esc(f.path)}</code> · copied as is</summary>${wrapBlock(f.content)}</details>`;
+  return `<div class="file"><div class="fh"><code>${esc(f.path)}</code><span>${f.kind === 'template' ? 'template · ' : ''}${plural(lines ?? '–', 'line')}</span></div>${wrapBlock(f.content, {tokens: f.kind === 'code'})}</div>`;
+}
+
+// The tools' configs for one case next to each other, a column each: v1, or
+// the edit to v2.
+function columns(c, view = 'v1') {
+  return `<div class="cols">${TOOLS.filter(t => c.tools[t]).map(t => {
+    const x = c.tools[t], s = x.static;
+    const size = view === 'diff' ? `${plural(s.v2_diff_lines, 'line')} changed` : `${plural(s.v1.lines_total, 'line')} · ${plural(s.v1.units, UNIT[t])}`;
+    const body = view === 'diff' ? diffBlock(x.diff)
+      : x.v1.map(f => fileBlock(f, (s.v1.files.find(y => y.path === f.path) || {}).lines)).join('');
+    return `<div class="col"><div class="colhead"><h3 class="c-${t}">${esc(NAME[t])}</h3><span>${size}</span></div>${body}</div>`;
+  }).join('')}</div>`;
+}
+
+const hasCode = c => TOOLS.some(t => c.tools[t]);
+
 function codeSection(c) {
-  const tools = TOOLS.filter(t => c.tools[t]);
-  if (!tools.length) return '';
-  if (!c.tools[ui.tool]) ui.tool = tools[0];
-  const x = c.tools[ui.tool];
-  const s = x.static;
-  let body;
-  if (ui.view === 'diff') body = diffBlock(x.diff);
-  else body = x.v1.map(f => `<div class="file"><div class="fh"><code>${esc(f.path)}</code><span>${esc(f.kind)} · ${(s.v1.files.find(y => y.path === f.path) || {}).lines ?? '–'} lines</span></div>${codeBlock(f.content)}</div>`).join('');
-  return `<section class="band" id="code"><div class="wrap">
+  if (!hasCode(c)) return '';
+  return `<section class="band" id="code"><div class="wrap wide">
     <h2>The implementations</h2>
-    <div class="tabs" role="tablist">${tools.map(t => `<button role="tab" data-tool="${t}" aria-selected="${t === ui.tool}">${NAME[t]} · ${st(c, t).v1.lines_total} lines</button>`).join('')}</div>
-    <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1 files</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2 · ${num(s.v2_diff_lines)} lines</button></div>
-    ${body}
+    <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2</button></div>
+    ${columns(c, ui.view)}
   </div></section>`;
+}
+
+// From the most basic case to the most complex: by the lines all three tools
+// need for it together, then by their steps.
+function bySize(cases) {
+  const sum = (c, key) => BASE.reduce((n, t) => n + (c.tools[t] ? st(c, t).v1[key] : 0), 0);
+  return cases.slice().sort((a, b) => sum(a, 'lines_total') - sum(b, 'lines_total') || sum(a, 'units') - sum(b, 'units'));
+}
+
+function configsView() {
+  const cs = bySize(D.cases.filter(hasCode));
+  return `<section class="band"><div class="wrap wide">
+    <h1>Configs side by side</h1>
+    <p class="lead" style="margin:12px 0 18px">The v1 config of every case in each tool: what a first deploy applies. The cases go from the most basic to the most complex, by the lines the three tools need together. Line counts leave out blank lines and comments.</p>
+    <nav class="jump" aria-label="Cases">${cs.map(c => `<a href="#configs-${esc(c.id)}">${esc(c.title || c.id)}</a>`).join('')}</nav>
+  </div></section>
+  ${cs.map(c => `<section class="band" id="configs-${esc(c.id)}"><div class="wrap wide">
+    <h2>${esc(c.title || c.id)}</h2>
+    <p class="lead" style="margin:8px 0 16px">${esc(c.summary || '')} <a href="#case-${esc(c.id)}">Timings, notes and the edit to v2</a></p>
+    ${columns(c)}
+  </div></section>`).join('')}`;
 }
 
 // A fleet case with roles: its hosts, and what the edit does to them.
@@ -506,6 +560,7 @@ function render() {
   let html;
   if (h === 'overview') html = overview();
   else if (h === 'cases') html = casesView();
+  else if (h === 'configs' || h.startsWith('configs-')) html = configsView();
   else if (h === 'compare') { if (!SEL.cmp) select(SEL.run, otherRun(SEL.run)); html = compareView(); }
   else if (h === 'runs') html = withRun(SEL.run, null, runsView);
   else if (h === 'method') html = methodView();
@@ -513,9 +568,9 @@ function render() {
   else if (h.startsWith('case-')) html = caseView(h.slice(5));
   else html = overview();
   $('#app').innerHTML = html;
-  document.querySelectorAll('nav a').forEach(a => {
+  document.querySelectorAll('.top nav a').forEach(a => {
     const k = a.getAttribute('href').slice(1);
-    a.toggleAttribute('aria-current', k === h || (k === 'cases' && h.startsWith('case-')));
+    a.toggleAttribute('aria-current', k === h || (k === 'cases' && h.startsWith('case-')) || (k === 'configs' && h.startsWith('configs-')));
     if (a.hasAttribute('aria-current')) a.setAttribute('aria-current', 'page');
   });
 }
@@ -600,10 +655,9 @@ function keepRun() {
 }
 
 $('#app').addEventListener('click', e => {
-  const b = e.target.closest('button[data-tool],button[data-view]');
+  const b = e.target.closest('button[data-view]');
   if (b) {
-    if (b.dataset.tool) ui.tool = b.dataset.tool;
-    if (b.dataset.view) ui.view = b.dataset.view;
+    ui.view = b.dataset.view;
     const y = window.scrollY;
     render();
     window.scrollTo(0, y);
@@ -619,7 +673,20 @@ $('#cmp').addEventListener('change', e => {
   // the Compare page needs two versions
   if (!SEL.cmp && location.hash === '#compare') location.hash = 'overview'; else render();
 });
-addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+// To the case the address names, or to the top.
+function jump() {
+  const at = location.hash.startsWith('#configs-') && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
+}
+addEventListener('hashchange', () => { render(); jump(); });
+
+// Column heads stick below the header, whose height depends on how it wraps.
+const headSize = new ResizeObserver(() => {
+  const top = $('.top');
+  document.documentElement.style.setProperty('--top', `${getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0}px`);
+});
+headSize.observe($('.top'));
+
 
 fetch('data.json').then(r => r.json()).then(d => {
   D = d;
@@ -632,6 +699,12 @@ fetch('data.json').then(r => r.json()).then(d => {
   select(runById(run) || D.runs[D.runs.length - 1] || null, runById(cmp));
   $('#gen').textContent = `Built ${D.generated}.`;
   render();
+  jump();
+  // The web fonts move everything once they load: go there again, unless the
+  // reader has moved on.
+  let still = true;
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(x => addEventListener(x, () => { still = false; }, {once: true, passive: true}));
+  document.fonts.ready.then(() => requestAnimationFrame(() => { if (still) jump(); }));
 }).catch(err => {
   $('#app').innerHTML = `<div class="wrap band"><p class="lead">Could not load data.json: ${esc(err.message)}. Serve the folder over http (python3 -m http.server).</p></div>`;
 });
