@@ -3,35 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tend benchmarks</title>
-<meta name="claude:search" content="Benchmark results comparing tend, Ansible and pyinfra on everyday Ubuntu server tasks: lines of configuration, how declarative each is, apply times on fresh droplets, idempotency, drift detection and removal. Pick a tend version to see its results and code, or two to see what changed between them. Browse each use case with timings per step, or read every case's v1 config in the three tools side by side, a column each. A scorecard and report in the style of a technical comparison.">
+<title>tend benchmarks · tend, Ansible and pyinfra</title>
+<meta name="description" content="Compare Linux host configuration with tend, Ansible and pyinfra. Read the configs side by side and see timings, drift checks and removals on real Ubuntu hosts.">
+<link rel="canonical" href="https://tendctl.dev/benchmarks/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
+<!-- site header -->
+<div class="top">
   <div class="wrap bar">
-    <a class="brand" href="#overview">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="currentColor"/><path d="M14 21V11M14 11c0-3 2-5 5-5M14 14c0-2.5-2-4-4.5-4" stroke="#8FD3A6" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>tend benchmarks</span>
-    </a>
-    <nav aria-label="Main">
+    <nav aria-label="Benchmarks">
       <a href="#overview">Overview</a>
       <a href="#cases">Cases</a>
       <a href="#configs">Configs</a>
-      <a href="#compare">Compare</a>
+      <a href="#compare">Compare<span> versions</span></a>
       <a href="#runs">Runs</a>
       <a href="#method">Method</a>
     </nav>
     <div class="runpick">
       <label>tend version <select id="run"></select></label>
-      <label>compare with <select id="cmp"></select></label>
+      <label>Compare with <select id="cmp"></select></label>
     </div>
   </div>
-</header>
+</div>
 <main id="app"><div class="wrap"><p class="lead">Loading results…</p></div></main>
-<footer class="wrap foot">Generated from <code>results/*/results.json</code> and <code>cases/</code> by <code>./bench site</code>. <span id="gen"></span></footer>
+<div class="wrap foot"><a href="https://github.com/pimlicolabs/tend-benchmarks">Source, raw results and instructions for running the benchmarks</a> · <span id="gen"></span></div>
+<!-- site footer -->
 <script src="app.js"></script>
 </body>
 </html>

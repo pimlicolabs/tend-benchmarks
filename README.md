@@ -22,9 +22,11 @@ python3 -m http.server -d web/dist 8000
 To benchmark another tend version: `./bench run --tend-ref <ref> --label tend-<version>`
 (any git ref of the repository named in `bench.json`; the tend implementations
 here need a tend with `range()`, which came after v0.4.0), then `./bench site`; the
-Runs page compares runs, and the select in the header shows one tend version
-everywhere: its measurements, and the code, notes and scores as they were in
-the commit it ran from. "Compare with" adds a second tend version next to
+Runs page compares runs. Picking a tend version in the header shows its
+measurements alongside the files, notes and scores for that run. When the
+configs have changed since the latest run, Configs shows the current files
+and marks them as unmeasured. Each case page keeps the files used in the run.
+"Compare with" adds a second tend version next to
 the others on every page, and the Compare page lists what changed between
 the two. Only tend's builds change between such runs: the
 implementations, droplet sizes and the other tools' versions are pinned in
@@ -43,6 +45,13 @@ gaps on the overview page list them), update the tend implementation in a
 commit of its own and re-run. Each run records the commit of this repository
 it ran from, shown on the Runs page, so runs before and after the change
 are not mistaken for the same comparison.
+
+To preview the public site with existing results, run `./bench site --release`
+and serve `web/dist/` as above. Use a full clone of this repository and fetch
+the tags in the tend checkout named in `bench.json`. On a fresh checkout run
+`./bench tools install --tool ansible` first to count tasks in the current
+playbooks. The release build requires committed configs and complete, clean
+runs. Both builds show the same files.
 
 ## What is measured
 
@@ -166,10 +175,9 @@ Static metrics, from the implementation files (`./bench static`):
   uses (under 5 MB each), on the first run against a host and caches them by
   checksum, so in single-host cases the upload falls in the preview step, not
   the first deploy; `fleet`, which has no preview, includes it.
-- **tend's providers are not in its releases yet.** The benchmark builds them
-  from the same commit as tend, as tend's documentation says to do. Until a
-  release has them, a user of the `docker-compose` and `postgres` cases has
-  that extra step.
+- **Providers.** The runs through v0.4.0 built the Docker and PostgreSQL
+  providers from the same commit as tend. The timings exclude this build.
+  From v0.5.0, tend also supports downloading released providers.
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
   its change detection; Ansible does neither. Ansible and pyinfra install a
   list of packages in one call; tend does so for package resources that

@@ -80,8 +80,14 @@ the notes before building, and run only from a clean checkout. When `cases/`
 has changed since the newest run, the Configs page shows it as it is now,
 marked as not benchmarked yet. Preview the app with
 `python3 -m http.server -d web/dist`.
-A browser keeps the old `app.js` across reloads: open a new one after a
-rebuild. It is published as a private claude.ai artifact, slug
-`44624538-763d-4b5d-8575-d464c40d13b1`. Update that artifact with
-`index.html`, `app.js`, `style.css` and `data.json` from `web/dist/`; don't
-create a new one.
+
+For tendctl.dev use `./bench site --release`. It shows the same current
+configs and refuses uncommitted cases and dirty or incomplete runs.
+On a fresh checkout, run `./bench tools install --tool ansible` first for
+the static counts. Merge results with the measured commits still
+reachable. Pushing cases, results, viewer or publication workflow changes to main
+runs `publish-site.yml` and attaches `benchmarks.tar.gz` to a release tagged
+`site-<commit>`. For changes to the method or notes alone, run
+`gh workflow run publish-site.yml --ref main` after merging.
+The tendctl repository proposes a pin for review after the release is public.
+Publishing a site never starts a benchmark run.

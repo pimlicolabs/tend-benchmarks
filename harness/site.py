@@ -8,6 +8,7 @@ import datetime
 import difflib
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -99,9 +100,12 @@ def _notes_commit(commit):
 
 def _snapshot(commit, stat):
     """The cases at a commit, with the notes and judgements about them."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise ValueError(f"invalid benchmark commit: {commit}")
     notes = _notes_commit(commit)
     with tempfile.TemporaryDirectory() as d:
-        subprocess.run(f"git -C '{ROOT}' archive {commit} cases | tar -x -C '{d}'", shell=True, check=True)
+        archive = subprocess.check_output(["git", "-C", ROOT, "archive", commit, "cases"])
+        subprocess.run(["tar", "-x", "-C", d], input=archive, check=True)
         return _cases(stat, os.path.join(d, "cases"),
                       json.loads(_git("show", f"{notes}:notes.json") or "{}"),
                       json.loads(_git("show", f"{notes}:judgements.json") or "{}"))
@@ -182,7 +186,7 @@ def _runs():
                         props[p] = round(sum(bool(v) for v in vals) / len(vals), 2)
                 fails = sorted({f for sc in scen for st in sc.get("steps", [])
                                 for f in st.get("verify", {}).get("failures", [])})
-                errors = [sc.get("error", "")[-800:] for sc in scen if sc.get("error")]
+                errors = sum(1 for sc in scen if sc.get("error"))
                 changes = {}
                 for name in STEPS:
                     ch = [st.get("changes") for sc in scen for st in sc.get("steps", [])
@@ -196,30 +200,37 @@ def _runs():
                         "removals": m.get("removal_steps_added")}
                     for t, m in tools.items()}
                 for c, tools in (r.get("static") or {}).items()}
-        steal = {}
-        for sc in r.get("scenarios", []):
-            v = [x for x in (sc.get("steal_pct") or {}).get("targets", []) if x is not None]
-            if v:
-                steal.setdefault(sc["tool"], []).extend(v)
-        runs.append({k: r.get(k) for k in ("id", "label", "started", "finished", "bench_commit",
-                                            "bench_dirty", "environment", "reps", "tools", "design", "reused",
-                                            "completed", "expected", "missing", "lanes")}
-                    | {"cases": cases, "static": stat,
-                       "tend_name": _tend_name(((r.get("tools") or {}).get("tend") or {}).get("version")),
-                       "steal_pct": {t: round(statistics.mean(v), 2) for t, v in steal.items()}})
+        # Keep machine addresses and installation logs out of the public data.
+        runs.append({k: r.get(k) for k in ("id", "label", "bench_commit", "bench_dirty", "reps",
+                                            "reused", "completed", "expected")}
+                    | {"cases": cases, "static": stat, "lanes": len(r["lanes"]),
+                       "environment": {k: r["environment"][k] for k in ("target_size", "region", "image")},
+                       "tools": {t: {"version": info["version"]} for t, info in r["tools"].items()},
+                       "tend_name": _tend_name(r["tools"].get("tend", {}).get("version"))})
         if r["bench_commit"] not in snapshots:
             snapshots[r["bench_commit"]] = _snapshot(r["bench_commit"], r.get("static") or {})
     return runs, snapshots
 
 
-def build():
+def build(release=False):
     runs, snapshots = _runs()
-    changed = runs and (_git("status", "--porcelain", "cases") or
-                        _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"))
-    if not runs or changed:
+    dirty_cases = _git("status", "--porcelain", "cases")
+    if release:
+        if not _git("tag", "--list", "v*", repo=config()["tools"]["tend"]["repo"]):
+            raise ValueError("the release site needs a tend checkout with tags (see bench.json)")
+        if not runs:
+            raise ValueError("no benchmark runs to publish")
+        for run in runs:
+            if run["bench_dirty"] or not run["expected"] or run["completed"] != run["expected"]:
+                raise ValueError(f"cannot publish dirty or incomplete run {run['id']}")
+        if dirty_cases:
+            raise ValueError("commit changes under cases/ before publishing the site")
+    if not runs:
         snapshots["current"] = _cases(static.collect(), CASES, _json(os.path.join(ROOT, "notes.json"), {}),
                                       _json(os.path.join(ROOT, "judgements.json"), {}))
-    if changed:
+    elif dirty_cases or _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"):
+        # Only Configs uses this snapshot. Notes and scores belong to the measured files.
+        snapshots["current"] = _cases(static.collect(), CASES, {}, {})
         print("note: cases/ has changed since the newest run; the Configs page shows it as it is now, "
               "the other pages each run's own cases", file=sys.stderr)
     data = {
@@ -238,7 +249,7 @@ def build():
 
 
 def main(a):
-    data = build()
+    data = build(release=a.release)
     size = os.path.getsize(os.path.join(DIST, "data.json"))
     print(f"web/dist/ built: {len(data['runs'])} runs, data.json {size // 1024} KB")
     print("view: python3 -m http.server -d web/dist 8000")
