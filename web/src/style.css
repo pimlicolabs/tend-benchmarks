@@ -51,7 +51,12 @@ pre{margin:0;background:var(--ink);color:#E6E4DE;font-size:13.5px;line-height:1.
 .runpick{flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute)}
 .runpick label{gap:8px}
 select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:8px 12px;cursor:pointer}
-.runpick select{field-sizing:content;min-width:106px;max-width:180px;font-weight:500}
+.runpick select{
+  field-sizing:content;min-width:106px;max-width:180px;font-weight:500;
+  appearance:none;padding-right:36px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6' fill='none' stroke='%234A4E54' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position:right 12px center;background-repeat:no-repeat;
+}
 @media(max-width:1090px){
   .bar{justify-content:center}
   .runpick select{max-width:230px}
@@ -64,7 +69,14 @@ select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var
   .top nav a span{display:none}
   .runpick{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .runpick label{display:grid;gap:5px;font-size:13px}
-  .runpick select{width:100%;max-width:none;min-width:0;font-size:16px;padding-inline:6px}
+  .runpick select{width:100%;max-width:none;min-width:0;font-size:16px;padding-inline:8px 30px;background-position:right 8px center}
+}
+@media(max-width:359px){
+  .runpick{grid-template-columns:1fr;gap:8px}
+  .runpick label{grid-template-columns:2fr 3fr}
+}
+@media(forced-colors:active){
+  .runpick select{appearance:auto;background-image:none;padding-right:8px}
 }
 
 .band{padding-block:clamp(36px,4.5vw,64px)}
