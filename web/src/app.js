@@ -163,18 +163,22 @@ function overview() {
   const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${RUN.lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}${reusedNote(RUN)}${SEL.cmp ? ` · ${NAME.tend2} from run ${SEL.cmp.id}` : ''}` : '';
   const metric = (label, note, vals, fmt, lower = true) => `<div class="metric"><h3>${label}<small>${esc(note)}</small></h3>${bars(vals, fmt, lower)}</div>`;
 
-  const board = [
+  const metrics = [
     metric('Lines of configuration', `v1, ${lines.n} cases`, lines.sum, num),
     metric('Steps to read', 'resources, tasks, operations', units.sum, num),
     metric('Lines changed for the edit', 'v1 → v2, removals included', edit.sum, num),
     metric('Shell escape hatches', 'exec, command/shell, server.shell', escp.sum, num),
     metric('Removal steps written', 'what v2 had to spell out', rm.sum, num),
-    RUN && metric('First deploy', `sum of medians, ${first.n} cases`, first.sum, secs),
-    RUN && metric('No-op apply', `sum of medians, ${noop.n} cases`, noop.sum, secs),
-    RUN && metric('Apply an edit', `v1 → v2, ${change.n} cases`, change.sum, secs),
-    RUN && fleetCase && TOOLS.some(t => fleet[t] != null) && metric(esc(fleetCase.title), 'one first deploy, 3 hosts', fleet, secs),
     RUN && metric('Checks passed', 'idempotency, drift, removals', props, x => `${Math.round(x)}%`, false),
-  ].filter(Boolean).join('');
+  ].filter(Boolean);
+
+  const highlights = RUN ? [
+    metric('First deploy', `${first.n} cases`, first.sum, secs),
+    metric('No-op apply', `${noop.n} cases`, noop.sum, secs),
+    metric('Apply an edit', `${change.n} cases`, change.sum, secs),
+  ] : metrics.splice(0, 3);
+  const fleetMetric = fleetCase && TOOLS.some(t => fleet[t] != null)
+    ? metric(esc(fleetCase.title), 'first deploy, 3 hosts', fleet, secs) : '';
 
   const head = `<tr><th rowspan="2">Case</th>${['Lines', 'First deploy', 'No-op', 'Edit (v2)', 'Checks'].map(h => `<th colspan="${TOOLS.length}" class="grp">${h}</th>`).join('')}</tr><tr>${Array(5).fill(TOOLS.map((t, i) => `<th class="n c-${t}${i === 0 ? ' grp' : ''}">${NAME[t]}</th>`).join('')).join('')}</tr>`;
   const cell = (vals, fmt, lower = true, why = {}) => {
@@ -201,24 +205,33 @@ function overview() {
   }).join('');
 
   return `
-  <section class="band"><div class="wrap hero">
-    <div>
-      <h1>tend, Ansible and pyinfra on everyday server tasks</h1>
-      <p class="sub">How much changes when you remove a user or edit a service?</p>
-      <p class="lead" style="margin-top:12px">We wrote the same ${cs.length} configurations in all three tools. Each starts on a fresh Ubuntu host or fleet. The same scripts check the result after deployment, hand edits and removals.</p>
-      <p class="lead" style="margin-top:12px">${RUN ? 'Times add up the median for each case where every tool got the step right. A slow case can dominate the total. See the individual results below.' : 'No runs recorded yet. Counts come from the current configurations.'}</p>
-      <p class="meta">${esc(env)}</p>
-      <div class="legend" style="margin-top:18px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]} ${esc(versionOf(t))}</span>`).join('')}</div>
-      <p style="margin-top:18px"><a href="#configs">See the configs side by side</a> · <a href="#method">How we tested</a></p>
+  <section class="intro"><div class="wrap hero">
+    <div class="summary">
+      <div>
+        <p class="eyebrow">Benchmarks</p>
+        <h1>tend, Ansible and pyinfra</h1>
+      </div>
+      <p class="lead">${RUN
+        ? `We ran the same ${cs.length} configurations on fresh Ubuntu hosts. Each tool had to deploy them, repair hand edits and remove resources when the config changed.`
+        : 'Compare the same server configurations in all three tools. No runs have been recorded yet.'}</p>
+      <div class="actions"><a href="#configs">Compare configs</a><a href="#method">How we tested</a></div>
+      <div class="legend">${TOOLS.map(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`).join('')}</div>
     </div>
-    <div class="board">${board}</div>
+    <div class="board">
+      <div class="titlebar">${RUN ? 'Apply times · sum of case medians' : 'Configuration'}</div>
+      <div class="highlights">${highlights.join('')}</div>
+    </div>
   </div></section>
+  <section class="band figures" aria-label="Benchmark totals"><div class="wrap metrics">${metrics.join('')}</div></section>
   <section class="band"><div class="wrap">
+    <p class="eyebrow">Results</p>
     <h2>Every case</h2>
-    <p class="lead" style="margin:8px 0 16px">Median seconds over the run's repetitions; the best value in each group is bold. Checks are the properties each scenario tests (correctness, idempotency, preview, drift, removals), counted when they held in every repetition.</p>
+    <p class="lead" style="margin:14px 0 24px">The best value in each group is bold. Totals above sum the median times for cases where every tool got the step right. One slow case can dominate a total. A check counts only if it passed every time.</p>
     <div class="scroll"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+    ${RUN ? `<div class="two setup"><div><h3>Test environment</h3><p class="meta">${esc(env)}</p></div>${fleetMetric}</div>` : ''}
   </div></section>
   <section class="band"><div class="wrap">
+    <p class="eyebrow">Implementation notes</p>
     <h2>Building blocks the tools lacked</h2>
     <p class="lead" style="margin:8px 0 16px">Reported by the implementations: where the tool had no resource, module or operation for the job. Each case's page says what replaced it.</p>
     <div class="two">${gaps || '<p class="note">No gaps recorded yet.</p>'}</div>
@@ -335,7 +348,7 @@ function bySize(cases) {
 function configsView() {
   const {cases, changed} = configCases();
   const cs = bySize(cases.filter(hasCode));
-  return `<section class="band"><div class="wrap wide">
+  return `<section class="band"><div class="wrap">
     <h1>Configs side by side</h1>
     <p class="lead" style="margin:12px 0 18px">The v1 config of every case in each tool: what a first deploy applies. The cases go from the most basic to the most complex, by the lines the three tools need together. Line counts leave out blank lines and comments.</p>
     ${changed.length ? `<p class="notyet"><strong>Not benchmarked yet.</strong> The ${esc(namesOf(changed))} configs below are the current ones, changed since the run of ${esc(newestRun().tend_name)}. The numbers on the other pages were measured with the files before the change, which each case's page still shows.</p>` : ''}
@@ -544,7 +557,7 @@ function runsView() {
 }
 
 function methodView() {
-  return `<section class="band"><div class="wrap">${md(D.method)}</div></section>`;
+  return `<section class="band"><div class="wrap"><h1>How we tested</h1>${md(D.method.replace(/^# tend benchmarks\n/, ''))}</div></section>`;
 }
 
 function render() {
@@ -683,7 +696,7 @@ fetch('data.json').then(r => r.json()).then(d => {
   D = d;
   const options = D.runs.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(optionName(r))}</option>`).join('');
   $('#run').innerHTML = options || '<option value="">no runs yet</option>';
-  $('#cmp').innerHTML = '<option value="">nothing</option>' + options;
+  $('#cmp').innerHTML = '<option value="">None</option>' + options;
   $('#cmp').disabled = D.runs.length < 2;
   const params = new URLSearchParams(location.search);
   select(runById(params.get('run')) || newestRun() || null, runById(params.get('compare')));
