@@ -44,6 +44,12 @@ commit of its own and re-run. Each run records the commit of this repository
 it ran from, shown on the Runs page, so runs before and after the change
 are not mistaken for the same comparison.
 
+To preview the public site with existing results, run `./bench site --release`
+and serve `web/dist/` as above. Use a full clone of this repository and fetch
+the tags in the tend checkout named in `bench.json`. The release build needs
+only Python, Git and tar. It shows the measured files for every version.
+The local `./bench site` also previews newer unmeasured configs.
+
 ## What is measured
 
 Every case has a **v1** config, a **v2** (v1 edited later, always removing
@@ -166,10 +172,9 @@ Static metrics, from the implementation files (`./bench static`):
   uses (under 5 MB each), on the first run against a host and caches them by
   checksum, so in single-host cases the upload falls in the preview step, not
   the first deploy; `fleet`, which has no preview, includes it.
-- **tend's providers are not in its releases yet.** The benchmark builds them
-  from the same commit as tend, as tend's documentation says to do. Until a
-  release has them, a user of the `docker-compose` and `postgres` cases has
-  that extra step.
+- **Providers.** The runs through v0.4.0 built the Docker and PostgreSQL
+  providers from the same commit as tend. The timings exclude this build.
+  From v0.5.0, tend also supports downloading released providers.
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
   its change detection; Ansible does neither. Ansible and pyinfra install a
   list of packages in one call; tend does so for package resources that

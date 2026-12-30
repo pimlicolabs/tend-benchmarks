@@ -36,6 +36,7 @@ pre{margin:0;background:var(--code);color:#E9E6DF;font-size:13px;line-height:1.6
 @media(max-width:700px){.top{position:static}}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;padding-block:14px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:700 21px 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+.section{color:var(--mute);border-left:1px solid var(--line);margin-left:-16px;padding-left:12px;text-decoration:none}
 nav{display:flex;flex-wrap:wrap;gap:4px 22px;font-weight:500;font-size:15px}
 nav a{color:var(--ink);text-decoration:none;padding-block:10px}
 nav a[aria-current=page]{color:var(--green);text-decoration:underline;text-underline-offset:6px}
@@ -54,7 +55,7 @@ select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(
 @media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
 .hero h1{margin-bottom:14px}
 .sub{font:600 clamp(20px,2.2vw,26px)/1.25 'Space Grotesk',Inter,sans-serif;margin-bottom:6px}
-.meta{font-size:14px;color:var(--mute);margin-top:14px}
+.meta{overflow-wrap:anywhere;font-size:14px;color:var(--mute);margin-top:14px}
 
 .board{background:var(--panel);border-radius:14px;padding:clamp(16px,2.4vw,28px);display:grid;gap:22px}
 .metric h3{font-size:15px;font-family:Inter,sans-serif;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}

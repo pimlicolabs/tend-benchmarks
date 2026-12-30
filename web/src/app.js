@@ -77,18 +77,6 @@ function bars(vals, fmt, lowerBetter = true) {
   }).join('');
 }
 
-function ratio(a, b) {
-  if (!a || !b) return null;
-  return b / a;
-}
-
-function cmpPhrase(r, more, less) {
-  if (r == null) return '';
-  if (r >= 1.05) return `${r.toFixed(1)}× ${more}`;
-  if (r <= 0.95) return `${(1 / r).toFixed(1)}× ${less}`;
-  return 'about the same';
-}
-
 function propScore(id, t) {
   const r = res(id, t);
   if (!r) return null;
@@ -161,12 +149,10 @@ function overview() {
   const rm = totals((c, t) => sv(c, t, 'removals'), cs);
   const units = totals((c, t) => sv(c, t, 'units'), cs);
   const T = step => totals((c, t) => med(c.id, t, step), cs);
-  const first = T('apply_v1'), noop = T('noop_v1'), change = T('apply_v2'), check = T('drift_check');
+  const first = T('apply_v1'), noop = T('noop_v1'), change = T('apply_v2');
   const fleetCase = D.cases.find(c => c.fleet_of);
   const fleet = {};
   if (fleetCase) TOOLS.forEach(t => { fleet[t] = med(fleetCase.id, t, 'apply_v1'); });
-  const judged = totals((c, t) => c.tools[t] && c.tools[t].judge ? c.tools[t].judge.score : null, cs);
-  const judgedMean = judged.n ? Object.fromEntries(TOOLS.map(t => [t, judged.sum[t] / judged.n])) : null;
   const props = {};
   TOOLS.forEach(t => {
     let p = 0, n = 0;
@@ -174,31 +160,7 @@ function overview() {
     props[t] = n ? 100 * p / n : null;
   });
 
-  const lr = ratio(lines.sum.tend, lines.sum.ansible), lp = ratio(lines.sum.tend, lines.sum.pyinfra);
-  const fr = ratio(first.sum.tend, first.sum.ansible), fp = ratio(first.sum.tend, first.sum.pyinfra);
-  // The headline compares tend with both tools, whichever way each comparison goes.
-  const cfgVs = (r, who) => r == null ? '' : Math.abs(1 - 1 / r) < 0.03 ? `about as much config as ${who}`
-    : r > 1 ? `${Math.round(100 * (1 - 1 / r))}% less config than ${who}` : `${Math.round(100 * (1 / r - 1))}% more config than ${who}`;
-  const speedVs = (r, who) => r == null ? '' : r >= 1.05 ? `${r.toFixed(1)}× faster than ${who}`
-    : r <= 0.95 ? `${(1 / r).toFixed(1)}× slower than ${who}` : `about as fast as ${who}`;
-  // Lead with the measured speed when there is a run, then what it costs.
-  let title = 'tend, Ansible and pyinfra on everyday server tasks', sub = '';
-  const cfg = lr && lp ? `needs ${cfgVs(lr, 'Ansible')} and ${cfgVs(lp, 'pyinfra').replace(' config', '')}` : '';
-  const most = BASE.reduce((a, t) => escp.sum[t] > escp.sum[a] ? t : a, 'tend');
-  const esc2 = most === 'tend' && escp.sum.tend > 0
-    ? `, but falls back on shell commands where it lacks a resource: ${escp.sum.tend} escape hatches to Ansible's ${escp.sum.ansible} and pyinfra's ${escp.sum.pyinfra}` : '';
-  if (fr && fp) {
-    title = `${NAME.tend} deploys ${speedVs(fr, 'Ansible')} and ${speedVs(fp, 'pyinfra')}`;
-    if (cfg) sub = `It ${cfg}${esc2}.`;
-  } else if (cfg) {
-    title = `${NAME.tend} ${cfg}`;
-    if (esc2) sub = `It ${esc2.slice(6)}.`;
-  }
-  const lead = [`${cs.length} everyday server tasks, each written in all three tools by the rules on the Method page, applied to freshly rebuilt Ubuntu droplets and checked by the same scripts. Lines count v1 of the ${lines.n} cases. Times are sums of per-case medians, over the cases where ${SEL.cmp ? 'every column has' : "every tool's step gave"} a correct result.`];
-  if (!RUN) lead.push('No benchmark run has been recorded yet: the line counts come from the implementations in the repository.');
-
-  const lanes = RUN && RUN.lanes ? Object.keys(RUN.lanes).length : 0;
-  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}${reusedNote(RUN)}${SEL.cmp ? ` · ${NAME.tend2} from run ${SEL.cmp.id}` : ''}` : '';
+  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${RUN.lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}${reusedNote(RUN)}${SEL.cmp ? ` · ${NAME.tend2} from run ${SEL.cmp.id}` : ''}` : '';
   const metric = (label, note, vals, fmt, lower = true) => `<div class="metric"><h3>${label}<small>${esc(note)}</small></h3>${bars(vals, fmt, lower)}</div>`;
 
   const board = [
@@ -207,7 +169,6 @@ function overview() {
     metric('Lines changed for the edit', 'v1 → v2, removals included', edit.sum, num),
     metric('Shell escape hatches', 'exec, command/shell, server.shell', escp.sum, num),
     metric('Removal steps written', 'what v2 had to spell out', rm.sum, num),
-    judgedMean && metric('<a href="#method">Declarative, judged</a>', `1–5, mean of ${judged.n} cases`, judgedMean, x => x.toFixed(1), false),
     RUN && metric('First deploy', `sum of medians, ${first.n} cases`, first.sum, secs),
     RUN && metric('No-op apply', `sum of medians, ${noop.n} cases`, noop.sum, secs),
     RUN && metric('Apply an edit', `v1 → v2, ${change.n} cases`, change.sum, secs),
@@ -242,12 +203,13 @@ function overview() {
   return `
   <section class="band"><div class="wrap hero">
     <div>
-      <h1>${esc(title)}</h1>
-      ${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
-      ${lead.map(p => `<p class="lead" style="margin-top:12px">${esc(p)}</p>`).join('')}
+      <h1>tend, Ansible and pyinfra on everyday server tasks</h1>
+      <p class="sub">How much changes when you remove a user or edit a service?</p>
+      <p class="lead" style="margin-top:12px">We wrote the same ${cs.length} configurations in all three tools. Each starts on a fresh Ubuntu host or fleet. The same scripts check the result after deployment, hand edits and removals.</p>
+      <p class="lead" style="margin-top:12px">${RUN ? 'Times add up the median for each case where every tool got the step right. A slow case can dominate the total. See the individual results below.' : 'No runs recorded yet. Counts come from the current configurations.'}</p>
       <p class="meta">${esc(env)}</p>
       <div class="legend" style="margin-top:18px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]} ${esc(versionOf(t))}</span>`).join('')}</div>
-      <p style="margin-top:18px"><a href="#configs">See the configs side by side</a></p>
+      <p style="margin-top:18px"><a href="#configs">See the configs side by side</a> · <a href="#method">How we tested</a></p>
     </div>
     <div class="board">${board}</div>
   </div></section>
@@ -419,12 +381,12 @@ function caseView(id) {
     ['Removal steps added for v2', t => st(c, t).removal_steps_added],
   ].map(([l, f]) => `<tr><td>${esc(l)}</td>${TOOLS.map(t => `<td class="n">${c.tools[t] ? num(f(t)) : '–'}</td>`).join('')}</tr>`).join('') : '';
 
-  const failures = TOOLS.map(t => { const r = res(c.id, t); return r && (r.verify_failures.length || r.errors.length) ? `<li class="c-${t}"><strong>${NAME[t]}</strong>: ${r.verify_failures.map(esc).join('; ')} ${r.errors.length ? esc(r.errors.length + ' scenario error(s)') : ''}</li>` : ''; }).join('');
+  const failures = TOOLS.map(t => { const r = res(c.id, t); return r && (r.verify_failures.length || r.errors) ? `<li class="c-${t}"><strong>${NAME[t]}</strong>: ${r.verify_failures.map(esc).join('; ')} ${r.errors ? esc(r.errors + ' scenario error(s)') : ''}</li>` : ''; }).join('');
 
   const notes = TOOLS.filter(t => c.tools[t] && (c.tools[t].notes || c.tools[t].judge)).map(t => {
     const n = c.tools[t].notes || {}, j = c.tools[t].judge;
     return `<div><h3 class="c-${t}">${NAME[t]}</h3>
-      ${j ? `<p style="margin:8px 0"><strong>Declarative: ${esc(j.score)}/5.</strong> ${esc(j.rationale)}</p>` : ''}
+      ${j ? `<p style="margin:8px 0"><strong>AI assessment of declarativeness · ${esc(j.score)}/5.</strong> ${esc(j.rationale)}</p>` : ''}
       ${(n.gaps || []).length ? `<p class="note" style="margin-top:8px">Missing building blocks</p><ul class="plain">${n.gaps.map(g => `<li><strong>${esc(g.missing)}</strong> — ${esc(g.workaround)}</li>`).join('')}</ul>` : ''}
       ${(n.limitations || []).length ? `<p class="note" style="margin-top:8px">Limitations</p><ul class="plain">${n.limitations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${n.notes ? `<details class="inline"><summary>Implementer's notes, written before the fairness review${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</summary><p style="font-size:14px;white-space:pre-line">${esc(n.notes)}</p></details>` : ''}
@@ -466,7 +428,7 @@ const VSTATS = [
   ['units', 'Steps to read', c => sv(c, 'tend', 'units'), num],
   ['v2_diff', 'Lines changed for the edit', c => sv(c, 'tend', 'v2_diff'), num],
   ['escapes', 'Shell escape hatches', c => sv(c, 'tend', 'escapes'), num],
-  ['judge', 'Declarative, judged (1–5, mean)', c => c.tools.tend && c.tools.tend.judge ? c.tools.tend.judge.score : null, x => x.toFixed(1), true],
+  ['judge', 'Declarative, AI assessment (1–5, mean)', c => c.tools.tend && c.tools.tend.judge ? c.tools.tend.judge.score : null, x => x.toFixed(1), true],
   ['pass', 'Checks passed', c => (propScore(c.id, 'tend') || {}).pass, num, true],
   ...Object.keys(STEP).map(s => [s, STEP[s][0], c => med(c.id, 'tend', s), secs]),
 ].map(([key, label, get, fmt, more]) => ({key, label, get, fmt, more: !!more, time: key in STEP, mean: key === 'judge'}));
@@ -573,7 +535,7 @@ function runsView() {
   const rows = D.runs.slice().reverse().map(r => {
     const x = tot(r);
     const v = t => r.tools && r.tools[t] ? r.tools[t].version : '–';
-    return `<tr><td><a href="#overview" data-run="${esc(r.id)}">${esc(r.id)}</a></td><td>${esc(r.label || '')}${r.reused ? ` <span class="note">${esc(r.reused.tools.map(t => NAME[t]).join(', '))} from ${esc(r.reused.runs.join(', '))}</span>` : ''}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
+    return `<tr><td><a href="?run=${encodeURIComponent(r.id)}#overview">${esc(r.id)}</a></td><td>${esc(r.label || '')}${r.reused ? ` <span class="note">${esc(r.reused.tools.map(t => NAME[t]).join(', '))} from ${esc(r.reused.runs.join(', '))}</span>` : ''}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
   }).join('');
   const trend = D.runs.length > 2 ? acrossVersions()
     : D.runs.length > 1 ? '<p style="margin-top:20px"><a href="#compare">Compare the two tend versions</a></p>' : '';
@@ -676,12 +638,13 @@ function pickCompare(id) {
   else select(SEL.run, cmp);
 }
 
-// Only a choice the reader made is kept, so others get the newest run.
+// A link from a release announcement must keep selecting that run after newer releases.
 function keepRun() {
-  try {
-    if (SEL.run) localStorage.setItem('tend-bench-version', SEL.run.id);
-    localStorage.setItem('tend-bench-compare', SEL.cmp ? SEL.cmp.id : '');
-  } catch (e) { /* storage unavailable */ }
+  const url = new URL(location.href);
+  url.searchParams.set('run', SEL.run.id);
+  if (SEL.cmp) url.searchParams.set('compare', SEL.cmp.id);
+  else url.searchParams.delete('compare');
+  history.replaceState(null, '', url);
 }
 
 $('#app').addEventListener('click', e => {
@@ -693,8 +656,6 @@ $('#app').addEventListener('click', e => {
     window.scrollTo(0, y);
     return;
   }
-  const a = e.target.closest('a[data-run]');
-  if (a) { pickRun(a.dataset.run); keepRun(); }
 });
 $('#run').addEventListener('change', e => { pickRun(e.target.value); keepRun(); render(); });
 $('#cmp').addEventListener('change', e => {
@@ -724,9 +685,8 @@ fetch('data.json').then(r => r.json()).then(d => {
   $('#run').innerHTML = options || '<option value="">no runs yet</option>';
   $('#cmp').innerHTML = '<option value="">nothing</option>' + options;
   $('#cmp').disabled = D.runs.length < 2;
-  let run = null, cmp = null;
-  try { run = localStorage.getItem('tend-bench-version'); cmp = localStorage.getItem('tend-bench-compare'); } catch (e) { /* storage unavailable */ }
-  select(runById(run) || D.runs[D.runs.length - 1] || null, runById(cmp));
+  const params = new URLSearchParams(location.search);
+  select(runById(params.get('run')) || newestRun() || null, runById(params.get('compare')));
   $('#gen').textContent = `Built ${D.generated}.`;
   render();
   jump();
@@ -736,6 +696,7 @@ fetch('data.json').then(r => r.json()).then(d => {
   ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(x => addEventListener(x, () => { still = false; }, {once: true, passive: true}));
   document.fonts.ready.then(() => requestAnimationFrame(() => { if (still) jump(); }));
 }).catch(err => {
-  $('#app').innerHTML = `<div class="wrap band"><p class="lead">Could not load data.json: ${esc(err.message)}. Serve the folder over http (python3 -m http.server).</p></div>`;
+  console.error(err);
+  $('#app').innerHTML = '<div class="wrap band"><p class="lead">Could not load benchmark results. <a href="">Try again</a>.</p></div>';
 });
 }

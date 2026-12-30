@@ -1,0 +1,35 @@
+name: Publish benchmark site
+
+on:
+  push:
+    branches: [main]
+    paths: ['results/*/results.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The generator reads the implementations at each run's benchmark commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build from recorded results
+        run: |
+          # Resolve measured tend commits to release tags, including older runs on main.
+          git clone --bare --filter=blob:none https://github.com/pimlicolabs/tendctl.git ~/tend-workspace/tendctl
+          ./bench site --release
+          tar -czf benchmarks.tar.gz -C web/dist index.html app.js style.css data.json
+          sha256sum benchmarks.tar.gz
+      - name: Publish archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "site-$GITHUB_SHA" benchmarks.tar.gz --target "$GITHUB_SHA" \
+            --title "Benchmark site ${GITHUB_SHA:0:12}" \
+            --notes "Built from $GITHUB_REPOSITORY@$GITHUB_SHA." --latest
