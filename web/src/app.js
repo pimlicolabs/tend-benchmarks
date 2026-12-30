@@ -226,7 +226,7 @@ function overview() {
   <section class="band"><div class="wrap">
     <p class="eyebrow">Results</p>
     <h2>Every case</h2>
-    <p class="lead" style="margin:14px 0 24px">The best value in each group is bold. Totals above sum the median times for cases where every tool got the step right. One slow case can dominate a total. A check counts only if it passed every time.</p>
+    <p class="lead" style="margin:14px 0 24px">${RUN ? 'The table shows median times. The totals above include a case only when every tool got that step right. A slow case can dominate the total. A check counts only if it passed every time.' : 'Line counts come from the current configurations.'} The best value in each group is bold.</p>
     <div class="scroll"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
     ${RUN ? `<div class="two setup"><div><h3>Test environment</h3><p class="meta">${esc(env)}</p></div>${fleetMetric}</div>` : ''}
   </div></section>
@@ -526,7 +526,7 @@ function compareView() {
   return `<section class="band"><div class="wrap">
     <h1>tend ${esc(shortName(ra, rb))} → ${esc(shortName(rb, ra))}</h1>
     ${said ? `<p class="sub" style="margin-top:14px">${esc(said[0].toUpperCase() + said.slice(1))}.</p>` : ''}
-    <p class="lead" style="margin-top:12px">Each version with the configs written for it. The two selects in the header choose the versions; the other pages show both next to Ansible and pyinfra.</p>
+    <p class="lead" style="margin-top:12px">Choose two versions above to compare each with its own configs. The other pages show both alongside Ansible and pyinfra.</p>
   </div></section>
   <section class="band"><div class="wrap two">
     <div><h2>The configs</h2><div class="scroll" style="margin-top:14px"><table>${head}<tbody>${VSTATS.filter(m => !m.time).map(m => row(m, 'single')).join('')}</tbody></table></div></div>
@@ -627,7 +627,7 @@ function reusedNote(r) {
 // A version benchmarked more than once is told apart by the run's label.
 function optionName(r) {
   const twice = D.runs.filter(x => x.tend_name === r.tend_name).length > 1;
-  return r.tend_name + (twice ? ` · ${r.label || r.id}` : '');
+  return r.tend_name.replace(/, unreleased$/, '') + (twice ? ` · ${r.label || r.id}` : '');
 }
 
 function select(run, cmp) {
