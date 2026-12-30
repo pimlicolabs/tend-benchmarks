@@ -85,7 +85,7 @@ marked as not benchmarked yet. Preview the app with
 
 For tendctl.dev use `./bench site --release`. It publishes the most recent
 run of the highest benchmarked tend release, keeps the current Configs view
-and refuses uncommitted cases or a dirty or incomplete selected run.
+and refuses uncommitted cases and dirty or incomplete runs.
 On a fresh checkout, run `./bench tools install --tool ansible` first for
 the static counts. Merge results with the measured commits still
 reachable. Pushing cases, results, viewer or publication workflow changes to main

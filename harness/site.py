@@ -164,13 +164,16 @@ def _measurements(release):
         r = _json(os.path.join(RESULTS, rid, "results.json"))
         if not r:
             continue
+        # A run being provisioned doesn't have a tool version yet. Refuse
+        # it before selecting a tag so we can't silently publish older data.
+        if release and (r.get("bench_dirty") or not r.get("expected") or r.get("completed") != r["expected"]):
+            raise ValueError(f"cannot publish dirty or incomplete run {rid}")
         r["tend_name"] = _tend_name(r["tools"].get("tend", {}).get("version"))
         records.append(r)
     if not release:
         return records
 
-    # Pick before loading case snapshots. A later rerun of an older version
-    # must not displace the latest release, or leak its files into data.json.
+    # Select before loading snapshots so only the chosen run's files ship.
     tagged = [r for r in records if re.fullmatch(r"v\d+\.\d+\.\d+", r["tend_name"])]
     if not tagged:
         return []
@@ -240,9 +243,6 @@ def build(release=False):
             raise ValueError("the release site needs a tend checkout with tags (see bench.json)")
         if not runs:
             raise ValueError("no benchmark run for a tagged tend release to publish")
-        for run in runs:
-            if run["bench_dirty"] or not run["expected"] or run["completed"] != run["expected"]:
-                raise ValueError(f"cannot publish dirty or incomplete run {run['id']}")
         if dirty_cases:
             raise ValueError("commit changes under cases/ before publishing the site")
     if not runs:
