@@ -83,8 +83,9 @@ marked as not benchmarked yet. Preview the app with
 
 For tendctl.dev use `./bench site --release`. This skips unmeasured changes
 and refuses incomplete runs. Merge results with the measured commits still
-reachable. Pushing new results to main runs `publish-site.yml` and attaches
-`benchmarks.tar.gz` to a release tagged `site-<commit>`. For the first release
-or viewer-only changes, run `gh workflow run publish-site.yml --ref main`.
+reachable. Pushing results, viewer or publication workflow changes to main
+runs `publish-site.yml` and attaches `benchmarks.tar.gz` to a release tagged
+`site-<commit>`. For changes to the method or notes alone, run
+`gh workflow run publish-site.yml --ref main` after merging.
 The tendctl repository proposes a pin for review after the release is public.
 Publishing a site never starts a benchmark run.

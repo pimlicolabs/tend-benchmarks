@@ -3,7 +3,11 @@ name: Publish benchmark site
 on:
   push:
     branches: [main]
-    paths: ['results/*/results.json']
+    paths:
+      - 'results/*/results.json'
+      - 'web/src/**'
+      - 'harness/site.py'
+      - '.github/workflows/publish-site.yml'
   workflow_dispatch:
 
 permissions:
