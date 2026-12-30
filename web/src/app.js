@@ -508,7 +508,6 @@ function caseChange(m, id, A, B) {
 }
 
 function compareView() {
-  if (D.runs.length < 2) return '<section class="band"><div class="wrap"><h1>Compare tend versions</h1><p class="lead" style="margin-top:12px">Only one version has been benchmarked so far.</p></div></section>';
   // always from the earlier run to the later one, whichever is picked first
   const [ra, rb] = [SEL.run, SEL.cmp].sort((x, y) => D.runs.indexOf(x) - D.runs.indexOf(y));
   const A = versionStats(ra), B = versionStats(rb);
@@ -556,7 +555,7 @@ function runsView() {
   }).join('');
   const trend = D.runs.length > 2 ? acrossVersions()
     : D.runs.length > 1 ? '<p style="margin-top:20px"><a href="#compare">Compare the two tend versions</a></p>' : '';
-  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Pick a version to see the measurements, code, notes and scores for that run. The Configs page flags any newer files. The Bench column identifies the commit that supplied the cases and implementations. A + indicates local changes.</p>
+  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">The Bench column identifies the commit that supplied the cases and implementations. Select a run to see its measurements. The Configs page flags any newer files.</p>
   <div class="scroll"><table><thead><tr><th>Run</th><th>Label</th><th title="commit of this repository: cases and implementations">Bench</th><th>tend</th><th>Ansible</th><th>pyinfra</th><th class="n">Reps</th>${TOOLS.map(t => `<th class="n c-${t}">First deploy ${NAME[t]}</th>`).join('')}${TOOLS.map(t => `<th class="n c-${t}">No-op ${NAME[t]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${trend}</div></section>`;
 }
 
@@ -565,7 +564,11 @@ function methodView() {
 }
 
 function render() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'overview';
+  let h = decodeURIComponent(location.hash.slice(1)) || 'overview';
+  if (h === 'compare' && D.runs.length < 2) {
+    h = 'overview';
+    history.replaceState(null, '', '#overview');
+  }
   let html;
   if (h === 'overview') html = overview();
   else if (h === 'cases') html = casesView();
@@ -701,7 +704,13 @@ fetch('data.json').then(r => r.json()).then(d => {
   const options = D.runs.slice().reverse().map(r => `<option value="${esc(r.id)}">${esc(optionName(r))}</option>`).join('');
   $('#run').innerHTML = options || '<option value="">no runs yet</option>';
   $('#cmp').innerHTML = '<option value="">None</option>' + options;
-  $('#cmp').disabled = D.runs.length < 2;
+  const multiple = D.runs.length > 1;
+  $('.top a[href="#compare"]').hidden = !multiple;
+  $('.runpick').hidden = !multiple;
+  if (D.runs.length === 1) {
+    $('#version').textContent = `tend ${newestRun().tend_name}`;
+    $('#version').hidden = false;
+  }
   const params = new URLSearchParams(location.search);
   select(runById(params.get('run')) || newestRun() || null, runById(params.get('compare')));
   $('#gen').textContent = `Built ${D.generated}.`;

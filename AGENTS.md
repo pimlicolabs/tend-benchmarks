@@ -39,7 +39,9 @@ It refuses if they could have changed.
 
 The run prints a line per scenario and saves results after each one, so a
 long run can be watched in its output. It deletes its droplets at the end.
-Commit `results/<run>/` (logs are ignored), then update the web app (below).
+For publication, replace the previous run directories in full with
+`results/<run>/` (logs are ignored). Leave the recorded data intact.
+Commit the results, then update the web app (below).
 
 If tend's CLI output or flags changed, fix the tend adapter in
 `harness/tools.py` first. It reads "No changes: the host matches the
@@ -81,8 +83,9 @@ has changed since the newest run, the Configs page shows it as it is now,
 marked as not benchmarked yet. Preview the app with
 `python3 -m http.server -d web/dist`.
 
-For tendctl.dev use `./bench site --release`. It shows the same current
-configs and refuses uncommitted cases and dirty or incomplete runs.
+For tendctl.dev use `./bench site --release`. It publishes the most recent
+run of the highest benchmarked tend release, keeps the current Configs view
+and refuses uncommitted cases or a dirty or incomplete selected run.
 On a fresh checkout, run `./bench tools install --tool ansible` first for
 the static counts. Merge results with the measured commits still
 reachable. Pushing cases, results, viewer or publication workflow changes to main
