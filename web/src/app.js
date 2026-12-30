@@ -289,13 +289,14 @@ function fileBlock(f, lines) {
 
 // The tools' configs for one case next to each other, a column each: v1, or
 // the edit to v2.
-function columns(c, view = 'v1') {
+function columns(c, view = 'v1', current = []) {
   return `<div class="cols">${TOOLS.filter(t => c.tools[t]).map(t => {
     const x = c.tools[t], s = x.static;
     const size = view === 'diff' ? `${plural(s.v2_diff_lines, 'line')} changed` : `${plural(s.v1.lines_total, 'line')} · ${plural(s.v1.units, UNIT[t])}`;
     const body = view === 'diff' ? diffBlock(x.diff)
       : x.v1.map(f => fileBlock(f, (s.v1.files.find(y => y.path === f.path) || {}).lines)).join('');
-    return `<div class="col"><div class="colhead"><h3 class="c-${t}">${esc(NAME[t])}</h3><span>${size}</span></div>${body}</div>`;
+    const label = current.includes(t) ? `${t.startsWith('tend') ? 'tend' : NAME[t]} · current` : NAME[t];
+    return `<div class="col"><div class="colhead"><h3 class="c-${t}">${esc(label)}</h3><span>${size}</span></div>${body}</div>`;
   }).join('')}</div>`;
 }
 
@@ -305,34 +306,33 @@ const hasCode = c => TOOLS.some(t => c.tools[t]);
 const code = (c, t) => c && c.tools[t] ? JSON.stringify([c.tools[t].v1, c.tools[t].diff]) : '';
 const changedTools = (a, b) => BASE.filter(t => code(a, t) !== code(b, t));
 const newestRun = () => D.runs[D.runs.length - 1];
-const namesOf = tools => tools.map(t => t === 'tend' ? 'tend' : NAME[t]).join(', ').replace(/, ([^,]*)$/, ' and $1');
-
-// The cases for the Configs page. When cases/ has changed since the newest
-// run, D.snapshots.current has them as they are now, and they stand in for
-// that run's. changed names the tools whose files are not the ones measured.
+// Only Configs substitutes the current files for the latest run. Label them
+// per column so a direct link or a comparison still identifies the source.
 function configCases() {
   const now = D.snapshots.current, newest = newestRun();
-  if (!now || !newest || (SEL.run !== newest && SEL.cmp !== newest)) return {cases: D.cases, changed: []};
+  if (!now || !newest || (SEL.run !== newest && SEL.cmp !== newest)) return D.cases;
   const by = cs => Object.fromEntries(cs.map(c => [c.id, c]));
-  const measured = by(casesOf(newest)), shown = by(D.cases), current = by(now);
-  const tools = new Set(now.flatMap(c => changedTools(c, measured[c.id])));
+  const measured = by(casesOf(newest));
   if (SEL.run === newest) {
-    const tend2 = c => shown[c.id] && shown[c.id].tools.tend2;
-    return {cases: now.map(c => ({...c, tools: {...c.tools, tend2: tend2(c)}})), changed: BASE.filter(t => tools.has(t))};
+    const shown = by(D.cases);
+    return now.map(c => ({
+      ...c, tools: {...c.tools, tend2: shown[c.id]?.tools.tend2},
+      current: changedTools(c, measured[c.id]),
+    }));
   }
-  return {
-    cases: D.cases.map(c => current[c.id] ? {...c, tools: {...c.tools, tend2: current[c.id].tools.tend}} : c),
-    changed: tools.has('tend') ? ['tend'] : [],
-  };
+  const current = by(now);
+  return D.cases.map(c => {
+    const latest = current[c.id];
+    if (!latest || code(latest, 'tend') === code(measured[c.id], 'tend')) return c;
+    return {...c, tools: {...c.tools, tend2: latest.tools.tend}, current: ['tend2']};
+  });
 }
 
-function codeSection(c) {
+function codeSection(c, currentLink) {
   if (!hasCode(c)) return '';
-  const now = SEL.run === newestRun() && (D.snapshots.current || []).find(x => x.id === c.id);
-  const changed = now ? changedTools(c, now) : [];
   return `<section class="band" id="code"><div class="wrap wide">
-    <h2>The implementations</h2>
-    ${changed.length ? `<p class="note" style="margin-top:8px">These are the files that were benchmarked. Changed since: the ${esc(namesOf(changed))} config. <a href="#configs-${esc(c.id)}">See the current files</a>.</p>` : ''}
+    <h2>${RUN ? 'Benchmarked files' : 'The implementations'}</h2>
+    ${currentLink}
     <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2</button></div>
     ${columns(c, ui.view)}
   </div></section>`;
@@ -346,18 +346,17 @@ function bySize(cases) {
 }
 
 function configsView() {
-  const {cases, changed} = configCases();
-  const cs = bySize(cases.filter(hasCode));
+  const cs = bySize(configCases().filter(hasCode));
   return `<section class="band"><div class="wrap">
     <h1>Configs side by side</h1>
-    <p class="lead" style="margin:12px 0 18px">The v1 config of every case in each tool: what a first deploy applies. The cases go from the most basic to the most complex, by the lines the three tools need together. Line counts leave out blank lines and comments.</p>
-    ${changed.length ? `<p class="notyet"><strong>Not benchmarked yet.</strong> The ${esc(namesOf(changed))} configs below are the current ones, changed since the run of ${esc(newestRun().tend_name)}. The numbers on the other pages were measured with the files before the change, which each case's page still shows.</p>` : ''}
+    <p class="lead" style="margin:12px 0 18px">Compare each tool’s first deploy (v1). Cases are ordered by the total lines across all three tools, excluding blank lines and comments.</p>
+    ${cs.some(c => c.current?.length) ? `<p class="notyet"><strong>Current configs.</strong> Files marked “current” changed after the ${esc(newestRun().tend_name)} run and haven’t been benchmarked yet. Each case links to the files we timed.</p>` : ''}
     <nav class="jump" aria-label="Cases">${cs.map(c => `<a href="#configs-${esc(c.id)}">${esc(c.title || c.id)}</a>`).join('')}</nav>
   </div></section>
   ${cs.map(c => `<section class="band" id="configs-${esc(c.id)}"><div class="wrap wide">
     <h2>${esc(c.title || c.id)}</h2>
-    <p class="lead" style="margin:8px 0 16px">${esc(c.summary || '')} <a href="#case-${esc(c.id)}">Timings, notes and the edit to v2</a></p>
-    ${columns(c)}
+    <p class="lead" style="margin:8px 0 16px">${esc(c.summary || '')} ${D.cases.some(x => x.id === c.id) ? `<a href="#case-${esc(c.id)}">Timings, files and the edit to v2</a>` : ''}</p>
+    ${columns(c, 'v1', c.current)}
   </div></section>`).join('')}`;
 }
 
@@ -371,6 +370,10 @@ function fleetLine(f) {
 function caseView(id) {
   const c = D.cases.find(x => x.id === id);
   if (!c) return `<section class="band"><div class="wrap"><h1>No case “${esc(id)}”</h1></div></section>`;
+  const config = configCases().find(x => x.id === c.id);
+  const currentLink = config?.current?.length
+    ? `<p style="margin-top:12px"><a href="#configs-${esc(c.id)}">See the updated configs</a> · changed since the ${esc(newestRun().tend_name)} run</p>`
+    : '';
   const impl = c.fleet_of ? D.cases.find(x => x.id === c.fleet_of) : c;
   const steps = (c.fleet_of ? ['apply_v1', 'noop_v1'] : D.steps).map(s => {
     const vals = Object.fromEntries(TOOLS.map(t => [t, med(c.id, t, s)]));
@@ -413,6 +416,7 @@ function caseView(id) {
     <h1 style="margin-top:8px">${esc(c.title || c.id)}</h1>
     <p class="lead" style="margin-top:12px">${esc(c.summary || '')}</p>
     <div class="tags">${(c.tags || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+    ${currentLink}
     ${c.fleet_of ? `<p class="lead" style="margin-top:12px">Runs the <a href="#case-${esc(c.fleet_of)}">${esc(c.fleet_of)}</a> implementations against 3 hosts at once.</p>` : ''}
     ${c.fleet ? `<p class="lead" style="margin-top:12px">${esc(fleetLine(c.fleet))}</p>` : ''}
   </div></section>
@@ -426,7 +430,7 @@ function caseView(id) {
     </div>
   </div></section>
   ${notes ? `<section class="band"><div class="wrap"><h2>Notes</h2><div class="two" style="margin-top:16px">${notes}</div></div></section>` : ''}
-  ${c.fleet_of ? '' : codeSection(c)}
+  ${c.fleet_of ? '' : codeSection(c, currentLink)}
   <section class="band"><div class="wrap">
     <details open><summary>Specification</summary>${md(c.spec)}</details>
     ${c.verify ? `<details><summary>verify.sh</summary>${codeBlock(c.verify)}</details>` : ''}
@@ -552,7 +556,7 @@ function runsView() {
   }).join('');
   const trend = D.runs.length > 2 ? acrossVersions()
     : D.runs.length > 1 ? '<p style="margin-top:20px"><a href="#compare">Compare the two tend versions</a></p>' : '';
-  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Every recorded run. Pick a tend version in the header to show its run everywhere: the measurements, and the code, notes and scores as they were when it ran. To benchmark a new tend version: <code>./bench run --tend-ref &lt;ref&gt; --label &lt;name&gt;</code>, then <code>./bench site</code>. Bench is the commit of the cases and implementations each run used (+ when it had uncommitted changes): the tools' times are comparable between runs when it matches.</p>
+  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">Pick a version to see the measurements, code, notes and scores for that run. The Configs page flags any newer files. The Bench column identifies the commit that supplied the cases and implementations. A + indicates local changes.</p>
   <div class="scroll"><table><thead><tr><th>Run</th><th>Label</th><th title="commit of this repository: cases and implementations">Bench</th><th>tend</th><th>Ansible</th><th>pyinfra</th><th class="n">Reps</th>${TOOLS.map(t => `<th class="n c-${t}">First deploy ${NAME[t]}</th>`).join('')}${TOOLS.map(t => `<th class="n c-${t}">No-op ${NAME[t]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${trend}</div></section>`;
 }
 

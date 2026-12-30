@@ -5,8 +5,10 @@ on:
     branches: [main]
     paths:
       - 'results/*/results.json'
+      - 'cases/**'
       - 'web/src/**'
       - 'harness/site.py'
+      - 'harness/static.py'
       - '.github/workflows/publish-site.yml'
   workflow_dispatch:
 
@@ -23,10 +25,15 @@ jobs:
           # The generator reads the implementations at each run's benchmark commit.
           fetch-depth: 0
           persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - name: Build from recorded results
         run: |
           # Resolve measured tend commits to release tags, including older runs on main.
           git clone --bare --filter=blob:none https://github.com/pimlicolabs/tendctl.git ~/tend-workspace/tendctl
+          # The static counts for current playbooks use the pinned Ansible environment.
+          ./bench tools install --tool ansible
           ./bench site --release
           tar -czf benchmarks.tar.gz -C web/dist index.html app.js style.css data.json
           sha256sum benchmarks.tar.gz

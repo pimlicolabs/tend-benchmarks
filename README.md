@@ -22,9 +22,11 @@ python3 -m http.server -d web/dist 8000
 To benchmark another tend version: `./bench run --tend-ref <ref> --label tend-<version>`
 (any git ref of the repository named in `bench.json`; the tend implementations
 here need a tend with `range()`, which came after v0.4.0), then `./bench site`; the
-Runs page compares runs, and the select in the header shows one tend version
-everywhere: its measurements, and the code, notes and scores as they were in
-the commit it ran from. "Compare with" adds a second tend version next to
+Runs page compares runs. Picking a tend version in the header shows its
+measurements alongside the files, notes and scores for that run. When the
+configs have changed since the latest run, Configs shows the current files
+and marks them as unmeasured. Each case page keeps the files used in the run.
+"Compare with" adds a second tend version next to
 the others on every page, and the Compare page lists what changed between
 the two. Only tend's builds change between such runs: the
 implementations, droplet sizes and the other tools' versions are pinned in
@@ -46,9 +48,10 @@ are not mistaken for the same comparison.
 
 To preview the public site with existing results, run `./bench site --release`
 and serve `web/dist/` as above. Use a full clone of this repository and fetch
-the tags in the tend checkout named in `bench.json`. The release build needs
-only Python, Git and tar. It shows the measured files for every version.
-The local `./bench site` also previews newer unmeasured configs.
+the tags in the tend checkout named in `bench.json`. On a fresh checkout run
+`./bench tools install --tool ansible` first to count tasks in the current
+playbooks. The release build requires committed configs and complete, clean
+runs. Both builds show the same files.
 
 ## What is measured
 

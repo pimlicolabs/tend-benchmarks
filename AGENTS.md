@@ -81,9 +81,11 @@ has changed since the newest run, the Configs page shows it as it is now,
 marked as not benchmarked yet. Preview the app with
 `python3 -m http.server -d web/dist`.
 
-For tendctl.dev use `./bench site --release`. This skips unmeasured changes
-and refuses incomplete runs. Merge results with the measured commits still
-reachable. Pushing results, viewer or publication workflow changes to main
+For tendctl.dev use `./bench site --release`. It shows the same current
+configs and refuses uncommitted cases and dirty or incomplete runs.
+On a fresh checkout, run `./bench tools install --tool ansible` first for
+the static counts. Merge results with the measured commits still
+reachable. Pushing cases, results, viewer or publication workflow changes to main
 runs `publish-site.yml` and attaches `benchmarks.tar.gz` to a release tagged
 `site-<commit>`. For changes to the method or notes alone, run
 `gh workflow run publish-site.yml --ref main` after merging.

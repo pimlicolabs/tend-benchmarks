@@ -214,6 +214,7 @@ def _runs():
 
 def build(release=False):
     runs, snapshots = _runs()
+    dirty_cases = _git("status", "--porcelain", "cases")
     if release:
         if not _git("tag", "--list", "v*", repo=config()["tools"]["tend"]["repo"]):
             raise ValueError("the release site needs a tend checkout with tags (see bench.json)")
@@ -222,14 +223,14 @@ def build(release=False):
         for run in runs:
             if run["bench_dirty"] or not run["expected"] or run["completed"] != run["expected"]:
                 raise ValueError(f"cannot publish dirty or incomplete run {run['id']}")
-    changed = not release and runs and (
-        _git("status", "--porcelain", "cases") or
-        _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases")
-    )
-    if not runs or changed:
+        if dirty_cases:
+            raise ValueError("commit changes under cases/ before publishing the site")
+    if not runs:
         snapshots["current"] = _cases(static.collect(), CASES, _json(os.path.join(ROOT, "notes.json"), {}),
                                       _json(os.path.join(ROOT, "judgements.json"), {}))
-    if changed:
+    elif dirty_cases or _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"):
+        # Only Configs uses this snapshot. Notes and scores belong to the measured files.
+        snapshots["current"] = _cases(static.collect(), CASES, {}, {})
         print("note: cases/ has changed since the newest run; the Configs page shows it as it is now, "
               "the other pages each run's own cases", file=sys.stderr)
     data = {
