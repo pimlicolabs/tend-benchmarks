@@ -20,8 +20,8 @@ python3 -m http.server -d web/dist 8000
 ```
 
 To benchmark another tend version: `./bench run --tend-ref <ref> --label tend-<version>`
-(any git ref of the repository named in `bench.json`; the tend implementations
-here need a tend with `range()`, which came after v0.4.0), then `./bench site`; the
+(any git ref of the repository named in `bench.json`, with v0.5.0 or later
+for the current configs), then `./bench site`; the
 Runs page compares runs. Picking a tend version in the header shows its
 measurements alongside the files, notes and scores for that run. When the
 configs have changed since the latest run, Configs shows the current files
@@ -169,15 +169,15 @@ Static metrics, from the implementation files (`./bench static`):
 - **Noise.** One region, one droplet size, shared-CPU droplets, three
   repetitions: differences under roughly 15–20% are within the noise. Compare
   medians, and compare runs made with the same `bench.json`.
-- **Times are what a user sees**, overheads included: Ansible's fact
-  gathering where a playbook uses facts, pyinfra's fact collection, tend's
-  agent. tend uploads its agent (22 MB in v0.4.0), and the provider a config
-  uses (under 5 MB each), on the first run against a host and caches them by
-  checksum, so in single-host cases the upload falls in the preview step, not
-  the first deploy; `fleet`, which has no preview, includes it.
-- **Providers.** The runs through v0.4.0 built the Docker and PostgreSQL
-  providers from the same commit as tend. The timings exclude this build.
-  From v0.5.0, tend also supports downloading released providers.
+- **Times include overhead.** Ansible gathers facts where a playbook uses
+  them, and pyinfra collects facts. On the first run against a host, tend
+  uploads its agent and any provider the config uses. It caches them by
+  checksum. In single-host cases the upload falls in the preview step.
+  In `fleet` the first deploy includes it because there is no preview.
+- **Providers.** The Docker and PostgreSQL configs pin released providers so
+  you can run them directly. For the benchmark, the harness builds both from
+  the same commit as tend and supplies them with `--provider`. The timings
+  include the upload to the target and exclude the build.
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
   its change detection; Ansible does neither. Ansible and pyinfra install a
   list of packages in one call; tend does so for package resources that
