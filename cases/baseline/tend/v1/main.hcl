@@ -33,6 +33,7 @@ file "journald" {
 
 systemd_service "journald" {
   name         = "systemd-journald"
+  running      = true
   enabled      = false # systemd always starts it, so it has no [Install] section
   restarted_by = file.journald
 }

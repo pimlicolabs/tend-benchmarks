@@ -26,6 +26,7 @@ apt_package "fail2ban" {
 
 systemd_service "fail2ban" {
   name       = "fail2ban"
+  running    = true
   depends_on = apt_package.fail2ban
 }
 
@@ -55,6 +56,7 @@ file "journald" {
 
 systemd_service "journald" {
   name         = "systemd-journald"
+  running      = true
   enabled      = false # systemd always starts it, so it has no [Install] section
   restarted_by = file.journald
 }
