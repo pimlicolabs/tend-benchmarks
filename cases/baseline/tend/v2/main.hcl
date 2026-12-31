@@ -3,8 +3,7 @@ timezone "host" {
 }
 
 apt_package "baseline" {
-  for_each = toset(["unzip", "zip", "iotop", "acl", "fail2ban"])
-  name     = each.key
+  names = ["unzip", "zip", "iotop", "acl", "fail2ban"]
 }
 
 systemd_service "fail2ban" {
