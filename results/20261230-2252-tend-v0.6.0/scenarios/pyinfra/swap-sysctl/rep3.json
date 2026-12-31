@@ -1,0 +1,124 @@
+{
+  "case": "swap-sysctl",
+  "tool": "pyinfra",
+  "tool_version": "3.11.3",
+  "hosts": [
+    "46.101.96.104"
+  ],
+  "started": "2026-12-31T00:22:35+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.11,
+      "changes": 8
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 3.33,
+      "changes": 8,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.31,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.12,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.95,
+      "changes": 2,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.15,
+      "changes": 2,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 3.0,
+      "changes": 4,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.01,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 0.17,
+    "targets": [
+      7.29
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": true
+  },
+  "rep": 3,
+  "lane": "lane1",
+  "controller": "tb-ctrl-1",
+  "targets": [
+    "tb-tgt-1-1"
+  ]
+}

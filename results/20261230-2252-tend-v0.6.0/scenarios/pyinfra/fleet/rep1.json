@@ -1,0 +1,55 @@
+{
+  "case": "fleet",
+  "tool": "pyinfra",
+  "tool_version": "3.11.3",
+  "hosts": [
+    "165.232.122.231",
+    "207.154.203.3",
+    "161.35.222.56"
+  ],
+  "started": "2026-12-30T23:14:10+00:00",
+  "steps": [
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 8.66,
+      "changes": 24,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 5.59,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 0.79,
+    "targets": [
+      14.39,
+      0.16,
+      0.37
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true
+  },
+  "rep": 1,
+  "lane": "lane3",
+  "controller": "tb-ctrl-3",
+  "targets": [
+    "tb-tgt-3-2",
+    "tb-tgt-3-3",
+    "tb-tgt-3-1"
+  ]
+}

@@ -58,7 +58,7 @@
   "docker-compose": {
     "tend": {
       "score": 5,
-      "rationale": "The whole spec is resources: the repository with its pinned key, the packages, the services, the deploy user and home, the image, the project directory, the compose file and the compose project, without a shell command, trigger or condition on the run. depends_on and references give the order, including the user after the package that creates the docker group. The compose resource compares the project itself, so it covers both a changed file and a project that is down. v2 edits two values; the old image is deleted because the image resource no longer names it. The explicit image resource exists partly for that removal, but it is still a declaration of state."
+      "rationale": "Resources declare the apt repository and key, packages, services, deploy account, directories, image and Compose project. Dependencies and references put the packages before group membership and the image and Compose file before the project. In v2 only the image tag and host port change. The image and project resources handle old image removal and container recreation without shell commands or explicit cleanup steps."
     },
     "ansible": {
       "score": 4,
@@ -156,7 +156,7 @@
   "postgres": {
     "tend": {
       "score": 5,
-      "rationale": "Everything is stated as end state: the package, the drop-in, the application's pg_hba rule as a file_line with a pattern that finds it, the service with restarted_by on the drop-in and reloaded_by on the rule, the role with its password from the environment, and the databases owned by the role. Order comes from references and depends_on. v2 only edits values: the rule's network changes in the one declaration, which replaces the old line, so no removal is written, and analytics is one more name in a set. There is no shell command and no condition on the run."
+      "rationale": "Resources declare the package, configuration, service, role and databases. The service ties a restart to the drop-in and a reload to the authentication rule. The role depends on the service, and each database references its owner. In v2 the database set gains analytics, the connection limit rises and the same file_line resource replaces the network by matching the database and role. No shell commands or separate removal steps are needed."
     },
     "ansible": {
       "score": 4,

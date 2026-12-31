@@ -106,3 +106,8 @@ which the rubric's list does not name, and points to `postgres` for tend, which
 has 5 with the same construction. That score stays at 4, as the four pyinfra
 scores above did, because the difference is not the rule's. It is the one open
 question of this round.
+
+For tend v0.6.0 a fresh reviewer scored the updated tend implementations of
+`docker-compose` and `postgres` using the rubric, the specs and the v1 and v2
+files. Both kept their score of 5. Pinning the providers adds no commands,
+conditions or removal steps.

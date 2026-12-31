@@ -155,15 +155,39 @@ def _agg(values):
             "max": round(max(values), 2), "n": len(values)}
 
 
-def _runs():
-    """Every run, and by commit the cases the runs used."""
-    runs, snapshots = [], {}
+def _measurements(release):
+    """Keep local comparisons, but publish only the newest benchmarked release."""
     if not os.path.isdir(RESULTS):
-        return runs, snapshots
+        return []
+    records = []
     for rid in sorted(os.listdir(RESULTS)):
         r = _json(os.path.join(RESULTS, rid, "results.json"))
         if not r:
             continue
+        # A run being provisioned doesn't have a tool version yet. Refuse
+        # it before selecting a tag so we can't silently publish older data.
+        if release and (r.get("bench_dirty") or not r.get("expected") or r.get("completed") != r["expected"]):
+            raise ValueError(f"cannot publish dirty or incomplete run {rid}")
+        r["tend_name"] = _tend_name(r["tools"].get("tend", {}).get("version"))
+        records.append(r)
+    if not release:
+        return records
+
+    # Select before loading snapshots so only the chosen run's files ship.
+    tagged = [r for r in records if re.fullmatch(r"v\d+\.\d+\.\d+", r["tend_name"])]
+    if not tagged:
+        return []
+
+    def key(r):
+        return tuple(map(int, r["tend_name"][1:].split("."))), r["id"]
+
+    return [max(tagged, key=key)]
+
+
+def _runs(release):
+    """Selected runs, and by commit the cases the runs used."""
+    runs, snapshots = [], {}
+    for r in _measurements(release):
         per = {}
         for s in r.get("scenarios", []):
             per.setdefault(s["case"], {}).setdefault(s["tool"], []).append(s)
@@ -201,28 +225,24 @@ def _runs():
                     for t, m in tools.items()}
                 for c, tools in (r.get("static") or {}).items()}
         # Keep machine addresses and installation logs out of the public data.
-        runs.append({k: r.get(k) for k in ("id", "label", "bench_commit", "bench_dirty", "reps",
+        runs.append({k: r.get(k) for k in ("id", "label", "tend_name", "bench_commit", "bench_dirty", "reps",
                                             "reused", "completed", "expected")}
                     | {"cases": cases, "static": stat, "lanes": len(r["lanes"]),
                        "environment": {k: r["environment"][k] for k in ("target_size", "region", "image")},
-                       "tools": {t: {"version": info["version"]} for t, info in r["tools"].items()},
-                       "tend_name": _tend_name(r["tools"].get("tend", {}).get("version"))})
+                       "tools": {t: {"version": info["version"]} for t, info in r["tools"].items()}})
         if r["bench_commit"] not in snapshots:
             snapshots[r["bench_commit"]] = _snapshot(r["bench_commit"], r.get("static") or {})
     return runs, snapshots
 
 
 def build(release=False):
-    runs, snapshots = _runs()
+    runs, snapshots = _runs(release)
     dirty_cases = _git("status", "--porcelain", "cases")
     if release:
         if not _git("tag", "--list", "v*", repo=config()["tools"]["tend"]["repo"]):
             raise ValueError("the release site needs a tend checkout with tags (see bench.json)")
         if not runs:
-            raise ValueError("no benchmark runs to publish")
-        for run in runs:
-            if run["bench_dirty"] or not run["expected"] or run["completed"] != run["expected"]:
-                raise ValueError(f"cannot publish dirty or incomplete run {run['id']}")
+            raise ValueError("no benchmark run for a tagged tend release to publish")
         if dirty_cases:
             raise ValueError("commit changes under cases/ before publishing the site")
     if not runs:

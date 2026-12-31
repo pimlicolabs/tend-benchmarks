@@ -256,7 +256,7 @@ def main(argv=None):
     s.set_defaults(f=cmd_collect)
 
     s = sub.add_parser("site", help="build the results web app into web/dist/")
-    s.add_argument("--release", action="store_true", help="require committed configs, complete clean runs and tend tags")
+    s.add_argument("--release", action="store_true", help="publish only the newest benchmarked tend release, requiring committed configs and a clean, complete run")
     s.set_defaults(f=cmd_site)
 
     s = sub.add_parser("infra", help="delete benchmark droplets")

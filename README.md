@@ -19,18 +19,17 @@ for; the benchmark makes its own ssh key in `.state/` on first use.
 python3 -m http.server -d web/dist 8000
 ```
 
-To benchmark another tend version: `./bench run --tend-ref <ref> --label tend-<version>`
-(any git ref of the repository named in `bench.json`; the tend implementations
-here need a tend with `range()`, which came after v0.4.0), then `./bench site`; the
-Runs page compares runs. Picking a tend version in the header shows its
-measurements alongside the files, notes and scores for that run. When the
-configs have changed since the latest run, Configs shows the current files
-and marks them as unmeasured. Each case page keeps the files used in the run.
-"Compare with" adds a second tend version next to
-the others on every page, and the Compare page lists what changed between
-the two. Only tend's builds change between such runs: the
-implementations, droplet sizes and the other tools' versions are pinned in
-this repository.
+The [public benchmarks](https://tendctl.dev/benchmarks/) show the newest
+tend release we have measured. Each case includes the files, notes and
+scores for that run. If the configs have since changed, Configs marks the
+new files as unmeasured.
+
+To benchmark another tend version, run
+`./bench run --tend-ref <ref> --label tend-<version>` and then `./bench site`.
+Use any git ref of the repository named in `bench.json` from v0.5.0 onward
+for the current configs. When you have several runs locally, the header
+lets you select two to compare. Keep the implementations, droplet sizes
+and other tools' versions fixed to isolate the effect of a tend change.
 
 If only tend and its implementations changed, add `--reuse <run>`: it runs
 tend alone, in about 20 minutes instead of 90, and takes Ansible's and
@@ -50,8 +49,9 @@ To preview the public site with existing results, run `./bench site --release`
 and serve `web/dist/` as above. Use a full clone of this repository and fetch
 the tags in the tend checkout named in `bench.json`. On a fresh checkout run
 `./bench tools install --tool ansible` first to count tasks in the current
-playbooks. The release build requires committed configs and complete, clean
-runs. Both builds show the same files.
+playbooks. The release build selects the last run of the highest measured
+`vMAJOR.MINOR.PATCH` tag. It requires committed configs and a complete, clean
+run. The local build includes all runs in `results/`.
 
 ## What is measured
 
@@ -93,9 +93,7 @@ v1 failed its check then, so the fleet times would all have been left out.)
 In both, every tool gets the three hosts in one command and works on them side
 by side. In `fleet` the harness lists them: for Ansible and pyinfra on the
 command line, for tend in a fleet file that it writes, with the same config
-directory for each host. (Runs of tend before fleet files, up to
-`20261222-1030-tend-main`, started one process per host instead, as a shell
-loop would do.) In `fleet-roles` each implementation reads the same
+directory for each host. In `fleet-roles` each implementation reads the same
 `hosts.json` in its tool's own way.
 
 Each run records, per step: wall time, exit status, the number of changes the
@@ -169,21 +167,20 @@ Static metrics, from the implementation files (`./bench static`):
 - **Noise.** One region, one droplet size, shared-CPU droplets, three
   repetitions: differences under roughly 15–20% are within the noise. Compare
   medians, and compare runs made with the same `bench.json`.
-- **Times are what a user sees**, overheads included: Ansible's fact
-  gathering where a playbook uses facts, pyinfra's fact collection, tend's
-  agent. tend uploads its agent (22 MB in v0.4.0), and the provider a config
-  uses (under 5 MB each), on the first run against a host and caches them by
-  checksum, so in single-host cases the upload falls in the preview step, not
-  the first deploy; `fleet`, which has no preview, includes it.
-- **Providers.** The runs through v0.4.0 built the Docker and PostgreSQL
-  providers from the same commit as tend. The timings exclude this build.
-  From v0.5.0, tend also supports downloading released providers.
+- **Times include overhead.** Ansible gathers facts where a playbook uses
+  them, and pyinfra collects facts. On the first run against a host, tend
+  uploads its agent and any provider the config uses. It caches them by
+  checksum. In single-host cases the upload falls in the preview step.
+  In `fleet` the first deploy includes it because there is no preview.
+- **Providers.** The Docker and PostgreSQL configs pin released providers so
+  you can run them directly. For the benchmark, the harness builds both from
+  the same commit as tend and supplies them with `--provider`. The timings
+  include the upload to the target and exclude the build.
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
   its change detection; Ansible does neither. Ansible and pyinfra install a
   list of packages in one call; tend does so for package resources that
-  follow each other in a run (one `apt-get install` per resource before
-  `195d6397c367`). tend refreshes the package lists in every apply that
-  installs something.
+  follow each other in a run. tend refreshes the package lists in every
+  apply that installs something.
 - **Same-datacentre controller.** Round trips under a millisecond understate
   what Ansible's and pyinfra's per-task round trips, and tend's agent upload,
   cost from a laptop or a CI runner elsewhere.
