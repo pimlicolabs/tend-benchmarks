@@ -1,0 +1,131 @@
+{
+  "case": "fleet-roles",
+  "tool": "ansible",
+  "tool_version": "15.1.0",
+  "hosts": [
+    "164.90.216.52",
+    "201.79.11.79",
+    "165.245.254.87"
+  ],
+  "started": "2026-12-30T23:43:49+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": false,
+      "exit": 2,
+      "seconds": 21.8,
+      "changes": 26,
+      "output_tail": "changed: [web-1]\n\nTASK [web : Create the site's directory] ***************************************\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/var/www/fleet\",\n-    \"state\": \"absent\"\n+    \"state\": \"directory\"\n }\n\nchanged: [web-1]\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/var/www/fleet\",\n-    \"state\": \"absent\"\n+    \"state\": \"directory\"\n }\n\nchanged: [web-2]\n\nTASK [web : Render the site's page] ********************************************\n--- before\n+++ after: /root/bench/.tools/ansible-tmp/ansible-local-13225_mhogtfx/tmpr0xwp7g1/index.html.j2\n@@ -0,0 +1,2 @@\n+<h1>web-2</h1>\n+<p>database: 165.245.254.87:6379</p>\n\nchanged: [web-2]\n--- before\n+++ after: /root/bench/.tools/ansible-tmp/ansible-local-13225_mhogtfx/tmpfp8c5f60/index.html.j2\n@@ -0,0 +1,2 @@\n+<h1>web-1</h1>\n+<p>database: 165.245.254.87:6379</p>\n\nchanged: [web-1]\n\nTASK [web : Render the site's config] ******************************************\n--- before\n+++ after: /root/bench/.tools/ansible-tmp/ansible-local-13225_mhogtfx/tmp50548wwp/fleet.conf.j2\n@@ -0,0 +1,6 @@\n+server {\n+    listen 8080;\n+    server_name web-2;\n+    root /var/www/fleet;\n+    index index.html;\n+}\n\nchanged: [web-2]\n--- before\n+++ after: /root/bench/.tools/ansible-tmp/ansible-local-13225_mhogtfx/tmpsqb7cy7j/fleet.conf.j2\n@@ -0,0 +1,6 @@\n+server {\n+    listen 8080;\n+    server_name web-1;\n+    root /var/www/fleet;\n+    index index.html;\n+}\n\nchanged: [web-1]\n\nTASK [web : Start nginx and enable it at boot] *********************************\n[ERROR]: Task failed: Module failed: Could not find the requested service nginx: host\nOrigin: /root/bench/.tools/work/tmposqblp1r/v1/roles/web/tasks/main.yml:33:3\n\n31   notify: Reload nginx\n32\n33 - name: Start nginx and enable it at boot\n     ^ column 3\n\nfatal: [web-2]: FAILED! => {\"changed\": false, \"msg\": \"Could not find the requested service nginx: host\"}\nfatal: [web-1]: FAILED! => {\"changed\": false, \"msg\": \"Could not find the requested service nginx: host\"}\n\nPLAY RECAP *********************************************************************\ndb-1                       : ok=6    changed=6    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   \nweb-1                      : ok=10   changed=10   unreachable=0    failed=1    skipped=0    rescued=0    ignored=0   \nweb-2                      : ok=10   changed=10   unreachable=0    failed=1    skipped=0    rescued=0    ignored=0"
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 56.2,
+      "changes": 31,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 24.88,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 23.28,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 24.06,
+      "changes": 3,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 24.87,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 36.05,
+      "changes": 11,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 28.47,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 6.82,
+    "targets": [
+      0.5,
+      0.36,
+      1.5
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": false
+  },
+  "rep": 1,
+  "lane": "lane2",
+  "controller": "tb-ctrl-2",
+  "targets": [
+    "tb-tgt-2-1",
+    "tb-tgt-2-2",
+    "tb-tgt-2-3"
+  ]
+}
