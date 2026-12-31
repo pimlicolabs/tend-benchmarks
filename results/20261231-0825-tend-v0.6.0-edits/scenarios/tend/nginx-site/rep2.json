@@ -1,0 +1,139 @@
+{
+  "case": "nginx-site",
+  "tool": "tend",
+  "tool_version": "caccf799714b (v0.6.0)",
+  "hosts": [
+    "207.154.216.28"
+  ],
+  "started": "2026-12-31T09:31:21+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 2,
+      "seconds": 1.13,
+      "changes": 9
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 19.58,
+      "changes": 9,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.9,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.92,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 2,
+      "seconds": 0.96,
+      "changes": 3,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.57,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.33,
+      "changes": 5,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 0.98,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 0.39,
+    "targets": [
+      9.86
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": true
+  },
+  "targets": [
+    "tb-tgt-3-2"
+  ],
+  "preview": {
+    "started": "2026-12-31T09:29:58+00:00",
+    "hosts": [
+      "201.79.6.66"
+    ],
+    "targets": [
+      "tb-tgt-3-3"
+    ],
+    "steal_pct": {
+      "controller": 0.0,
+      "targets": [
+        8.6
+      ]
+    }
+  },
+  "rep": 2,
+  "lane": "lane3",
+  "controller": "tb-ctrl-3"
+}

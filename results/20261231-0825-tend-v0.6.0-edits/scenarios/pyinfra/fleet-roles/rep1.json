@@ -1,0 +1,151 @@
+{
+  "case": "fleet-roles",
+  "tool": "pyinfra",
+  "tool_version": "3.11.3",
+  "hosts": [
+    "165.245.242.100",
+    "201.79.6.66",
+    "207.154.216.28"
+  ],
+  "started": "2026-12-31T09:06:52+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 4.58,
+      "changes": 34
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 60.19,
+      "changes": 33,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 5.17,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 4.82,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 4.21,
+      "changes": 3,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 5.83,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 15.1,
+      "changes": 9,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 6.62,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 0.38,
+    "targets": [
+      0.65,
+      1.04,
+      2.83
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": true
+  },
+  "targets": [
+    "tb-tgt-3-1",
+    "tb-tgt-3-3",
+    "tb-tgt-3-2"
+  ],
+  "preview": {
+    "started": "2026-12-31T09:04:25+00:00",
+    "hosts": [
+      "165.245.242.100",
+      "207.154.216.28",
+      "201.79.6.66"
+    ],
+    "targets": [
+      "tb-tgt-3-1",
+      "tb-tgt-3-2",
+      "tb-tgt-3-3"
+    ],
+    "steal_pct": {
+      "controller": 2.32,
+      "targets": [
+        2.22,
+        4.83,
+        0.84
+      ]
+    }
+  },
+  "rep": 1,
+  "lane": "lane3",
+  "controller": "tb-ctrl-3"
+}

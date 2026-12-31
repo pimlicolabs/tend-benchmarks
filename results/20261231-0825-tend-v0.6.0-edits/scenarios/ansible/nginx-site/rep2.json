@@ -1,0 +1,140 @@
+{
+  "case": "nginx-site",
+  "tool": "ansible",
+  "tool_version": "15.1.0",
+  "hosts": [
+    "46.101.195.196"
+  ],
+  "started": "2026-12-31T09:55:25+00:00",
+  "steps": [
+    {
+      "name": "check_fresh",
+      "kind": "check",
+      "version": "v1",
+      "ok": false,
+      "exit": 2,
+      "seconds": 12.65,
+      "changes": 4,
+      "output_tail": "TASK [Install nginx] ***********************************************************\nThe following additional packages will be installed:\n  nginx-common\nSuggested packages:\n  fcgiwrap nginx-doc ssl-cert\nThe following NEW packages will be installed:\n  nginx nginx-common\n0 upgraded, 2 newly installed, 0 to remove and 55 not upgraded.\nchanged: [68.183.76.193]\n\nTASK [Create the document root] ************************************************\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/var/www/bench\",\n-    \"state\": \"absent\"\n+    \"state\": \"directory\"\n }\n\nchanged: [68.183.76.193]\n\nTASK [Copy the static files] ***************************************************\n--- before\n+++ after: /root/bench/cases/nginx-site/ansible/v1/files/index.html\n@@ -0,0 +1,10 @@\n+<!doctype html>\n+<html>\n+  <head>\n+    <meta charset=\"utf-8\">\n+    <title>bench</title>\n+  </head>\n+  <body>\n+    <h1>Hello from bench v1</h1>\n+  </body>\n+</html>\n\nchanged: [68.183.76.193] => (item=index.html)\n--- before\n+++ after: /root/bench/cases/nginx-site/ansible/v1/files/robots.txt\n@@ -0,0 +1,2 @@\n+User-agent: *\n+Disallow: /\n\nchanged: [68.183.76.193] => (item=robots.txt)\n\nTASK [Render the vhost] ********************************************************\n--- before\n+++ after: /root/bench/.tools/ansible-tmp/ansible-local-18004_ya0e8f_/tmpeo4bu6xg/bench.conf.j2\n@@ -0,0 +1,14 @@\n+server {\n+    listen 80;\n+    listen [::]:80;\n+    server_name bench.example.com;\n+\n+    root /var/www/bench;\n+    index index.html;\n+\n+    gzip on;\n+\n+    location / {\n+        try_files $uri $uri/ =404;\n+    }\n+}\n\nchanged: [68.183.76.193]\n\nTASK [Enable the vhost] ********************************************************\n[ERROR]: Task failed: Module failed: src file does not exist, use 'force=yes' if you really want to create the link: /etc/nginx/sites-available/bench\nOrigin: /root/bench/cases/nginx-site/ansible/v1/playbook.yml:46:7\n\n44       notify: Reload nginx\n45\n46     - name: Enable the vhost\n         ^ column 7\n\nfatal: [68.183.76.193]: FAILED! => {\"changed\": false, \"msg\": \"src file does not exist, use 'force=yes' if you really want to create the link: /etc/nginx/sites-available/bench\", \"path\": \"/etc/nginx/sites-enabled/bench\", \"src\": \"/etc/nginx/sites-available/bench\"}\n\nPLAY RECAP *********************************************************************\n68.183.76.193              : ok=4    changed=4    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0"
+    },
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 58.96,
+      "changes": 7,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 13.17,
+      "changes": 0
+    },
+    {
+      "name": "check_clean",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 11.49,
+      "changes": 0
+    },
+    {
+      "name": "drift",
+      "kind": "drift",
+      "ok": true,
+      "visible": true
+    },
+    {
+      "name": "drift_check",
+      "kind": "check",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 13.95,
+      "changes": 3,
+      "detected": true
+    },
+    {
+      "name": "drift_fix",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 14.6,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "apply_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 15.69,
+      "changes": 3,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v2",
+      "kind": "apply",
+      "version": "v2",
+      "ok": true,
+      "exit": 0,
+      "seconds": 13.48,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 1.9,
+    "targets": [
+      1.69
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true,
+    "clean_check_empty": true,
+    "drift_detected": true,
+    "drift_fixed": true,
+    "apply_v2": true,
+    "idempotent_v2": true,
+    "check_fresh": false
+  },
+  "targets": [
+    "tb-tgt-1-2"
+  ],
+  "preview": {
+    "started": "2026-12-31T09:55:09+00:00",
+    "hosts": [
+      "68.183.76.193"
+    ],
+    "targets": [
+      "tb-tgt-1-3"
+    ],
+    "steal_pct": {
+      "controller": 0.64,
+      "targets": [
+        0.76
+      ]
+    }
+  },
+  "rep": 2,
+  "lane": "lane1",
+  "controller": "tb-ctrl-1"
+}
