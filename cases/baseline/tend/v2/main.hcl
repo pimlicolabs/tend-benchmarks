@@ -16,8 +16,7 @@ file "timezone" {
 }
 
 apt_package "baseline" {
-  for_each = toset(["unzip", "zip", "acl"])
-  name     = each.key
+  names = ["unzip", "zip", "acl"]
 }
 
 apt_package "fail2ban" {
