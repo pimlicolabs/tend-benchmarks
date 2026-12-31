@@ -16,7 +16,7 @@
   "baseline": {
     "tend": {
       "score": 4,
-      "rationale": "v1 is end state only: a timezone resource, a set of apt packages, the motd from a template that takes the host's name as a fact, the journald directory and drop-in, and the journald service with restarted_by on the drop-in. In v2 iotop is removed by leaving the set, and fail2ban is a package and a service joined by depends_on. The one seam is v2's timezone: an exec runs timedatectl set-timezone under an unless that compares timedatectl's own answer, with a file resource for /etc/timezone beside it. By the code's comment this is a gap of the tool: its timezone resource would write Etc/UTC where the spec wants the zone named exactly UTC, so the guard does by hand the check a resource should make."
+      "rationale": "The package list, MOTD, journal limit and services describe the desired state. Dropping iotop from the list removes it. The journald service restarts when its drop-in changes. In v2 the timezone resource would write Etc/UTC, so the config checks the current zone before running timedatectl and declares /etc/timezone separately."
     },
     "ansible": {
       "score": 4,
@@ -58,7 +58,7 @@
   "docker-compose": {
     "tend": {
       "score": 5,
-      "rationale": "Resources declare the apt repository and key, packages, services, deploy account, directories, image and Compose project. Dependencies and references put the packages before group membership and the image and Compose file before the project. In v2 only the image tag and host port change. The image and project resources handle old image removal and container recreation without shell commands or explicit cleanup steps."
+      "rationale": "Resources declare the signed repository, package list, services, deploy account, image, Compose file and running project. Dependencies put Docker installation before group membership and the image and file before the project. In v2 only the image tag and host port change. The image resource retires the old tag."
     },
     "ansible": {
       "score": 4,
@@ -72,7 +72,7 @@
   "firewall": {
     "tend": {
       "score": 4,
-      "rationale": "The ports, the package and the enabled firewall are resources, with ssh's rule before enabling expressed by depends_on. v2 closes port 80 by dropping it from the set and adds the private rule as one more resource. The seam is the default policies: the firewall type manages only the refusal of incoming traffic and not the exact policy or the outgoing one, so they are written as regexp-matched lines in /etc/default/ufw, which the firewall names in triggered_by to reload. There is no shell command, but that part edits the tool's file instead of stating a policy, which keeps it from a 5."
+      "rationale": "The firewall depends on the port rules so SSH is open before activation. In v2 the public list drops port 80 and a separate rule opens 8443 to one subnet. The firewall resource cannot express both exact default policies. Two file_line resources manage them in /etc/default/ufw and trigger a reload when they change."
     },
     "ansible": {
       "score": 4,

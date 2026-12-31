@@ -26,8 +26,9 @@ new files as unmeasured.
 
 To benchmark another tend version, run
 `./bench run --tend-ref <ref> --label tend-<version>` and then `./bench site`.
-Use any git ref of the repository named in `bench.json` from v0.5.0 onward
-for the current configs. When you have several runs locally, the header
+The current configs need a tend ref that includes
+[package and port lists](https://github.com/pimlicolabs/tendctl/pull/123).
+When you have several runs locally, the header
 lets you select two to compare. Keep the implementations, droplet sizes
 and other tools' versions fixed to isolate the effect of a tend change.
 
