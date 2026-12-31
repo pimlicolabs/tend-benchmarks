@@ -22,7 +22,7 @@ const STEP = {
 // (the code and notes as they were when it ran), with the second's
 // tend added as 'tend2'.
 let D = null, RUN = null, SEL = {run: null, cmp: null};
-const ui = {view: 'v1', scope: 'regular', step: 'apply_v1', total: false};
+const ui = {scope: 'regular', step: 'apply_v1', total: false};
 
 const secs = x => x == null ? '–' : x < 60 ? `${x.toFixed(1)} s` : `${Math.floor(Math.round(x) / 60)} m ${String(Math.round(x) % 60).padStart(2, '0')} s`;
 const num = x => x == null ? '–' : String(x);
@@ -164,7 +164,7 @@ function scopeCases(cases) {
   const scale = c => c.tags?.includes('scale');
   const edited = cases.filter(c => !c.fleet_of);
   const groups = [
-    ['regular', 'Single host', cases.filter(c => !fleet(c) && !scale(c))],
+    ['regular', 'Single host', cases.filter(regular)],
     ['scale', '100 files', cases.filter(scale)],
     ['fleet', 'Three hosts', cases.filter(fleet)],
     ['all', 'All cases', cases],
@@ -200,12 +200,7 @@ function timings(cases) {
   const keys = D.steps.filter(k => cs.some(c => TOOLS.some(t => step(c, t, k))));
   if (!keys.length) return '<p>No timed steps in this selection.</p>';
   const key = keys.includes(ui.step) ? ui.step : keys[0];
-  const target = t => t === 'tend2' ? SEL.cmp.reps : RUN.reps;
-  const common = cs.filter(c => TOOLS.every(t => step(c, t, key)?.n === target(t)));
-  const values = Object.fromEntries(TOOLS.map(t => {
-    const times = common.map(c => med(c.id, t, key));
-    return [t, !times.length ? null : ui.total ? times.reduce((a, x) => a + x, 0) : median(times)];
-  }));
+  const {common, values} = timeSummary(cs, key, ui.total);
   const rows = cs.map(c => {
     const edit = c.fleet_of ? 'Deploy and repeat only' : c.tags.includes('removal') || !RUN.separate_preview ? 'Edit with removal' : 'Edit without removal';
     return `<tr><td>${caseLink(c, c.title)}<small>${edit}${!common.includes(c) ? ' · excluded from summary' : ''}</small></td>${byTool(t => `<td class="n">${timeCell(c, t, key)}</td>`)}</tr>`;
@@ -222,6 +217,105 @@ function timings(cases) {
   <div class="scroll"><table class="matrix times"><thead><tr><th>Case</th>${toolHeads()}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+// The headline and the explorer use the same matched cases. A repeat, for
+// example, counts only when every tool reported zero in every repetition.
+function timeSummary(cases, key, total = false) {
+  const reps = t => t === 'tend2' ? SEL.cmp.reps : RUN.reps;
+  const common = cases.filter(c => TOOLS.every(t => step(c, t, key)?.n === reps(t)));
+  const values = Object.fromEntries(TOOLS.map(t => {
+    const times = common.map(c => med(c.id, t, key));
+    return [t, !times.length ? null : total ? times.reduce((a, x) => a + x, 0) : median(times)];
+  }));
+  return {common, values};
+}
+
+const regular = c => !c.fleet && !c.fleet_of && !c.tags?.includes('scale');
+const timeLink = key => `#times/regular/${key}/median`;
+
+// All bars in this table share a zero baseline and a single scale.
+function performance(cases) {
+  const cs = cases.filter(regular);
+  const rows = [
+    ['apply_v2', 'Config edit'],
+    ['drift_fix', 'Drift repair'],
+    ['noop_v1', 'Repeat apply'],
+    ['apply_v1', 'First deploy'],
+  ].map(([key, label]) => ({key, label, ...timeSummary(cs, key)}));
+  const edit = rows[0];
+  const ready = !SEL.cmp && cs.length > 0 && edit.common.length === cs.length
+    && RUN.expected && RUN.completed === RUN.expected && RUN.separate_preview;
+  const max = Math.max(...rows.flatMap(row => Object.values(row.values)), 0.01);
+  const table = rows.filter(row => row.common.length).map(({key, label, values, common}) => `
+    <tr><th scope="row"><a href="${timeLink(key)}">${label}</a><small>${plural(common.length, 'case')}</small></th>${byTool(t => `
+      <td><span>${secs(values[t])}</span><div class="track" aria-hidden="true"><div class="fill t-${t}" style="width:${100 * values[t] / max}%"></div></div></td>`)}</tr>`).join('');
+  const other = scopeCases(cases).filter(([id]) => id === 'scale' || id === 'fleet')
+    .map(([id, label]) => `<a href="#times/${id}/${id === 'scale' ? 'apply_v2' : 'apply_v1'}/median">${label}</a>`);
+  const board = table ? `<div class="board">
+    <div class="titlebar">Single host · median time</div>
+    <div class="highlights">
+      <div class="scroll"><table aria-label="Median time per single-host task">
+        <thead><tr><th>Task</th>${toolHeads()}</tr></thead><tbody>${table}</tbody>
+      </table></div>
+      <p>Each case ran ${plural(RUN.reps, 'time')}. Repeat times include only cases where all tools reported zero changes. <a href="#method">How we tested</a></p>
+      ${other.length ? `<div class="other-times">Other workloads ${other.join('')}</div>` : ''}
+    </div>
+  </div>` : '';
+  let title = 'tend, Ansible and pyinfra';
+  let lead = `Compare first deploys, repeat applies, repairs and edits on Ubuntu hosts. ${RUN.separate_preview ? '' : 'In this run the preview used the same host as the first deploy.'}`;
+  if (ready) {
+    title = `tend applied changes in <span>${edit.values.tend.toFixed(1)} seconds</span>`;
+    lead = `That’s the median across ${plural(cs.length, 'single-host case')}.`;
+    const wins = t => cs.filter(c => TOOLS.every(other =>
+      t === other || med(c.id, t, edit.key) < med(c.id, other, edit.key)));
+    const tend = wins('tend').length;
+    if (tend) lead += ` tend was fastest in ${tend} of ${cs.length}.`;
+    const labels = {baseline: 'the baseline update', 'docker-compose': 'the Docker upgrade'};
+    for (const t of ['ansible', 'pyinfra']) {
+      const fastest = wins(t);
+      if (!fastest.length) continue;
+      const tasks = fastest.length <= 2
+        ? fastest.map(c => caseLink(c, labels[c.id] || c.id)).join(' and ')
+        : plural(fastest.length, 'case');
+      lead += ` ${esc(NAME[t])} was fastest for ${tasks}.`;
+    }
+  }
+  return `<section class="intro"><div class="wrap hero">
+    <div class="summary">
+      <div><p class="eyebrow">Linux configuration benchmarks</p><h1>${title}</h1></div>
+      <p class="lead">${lead}</p>
+      <div class="actions"><a href="${ready ? timeLink(edit.key) : '#times'}">${ready ? 'Compare edits' : 'Compare times'}</a><a href="#configs">Read configs</a></div>
+      <div class="legend">${byTool(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`)}</div>
+    </div>
+    ${board}
+  </div></section>`;
+}
+
+function instanceExample(cases) {
+  const c = cases.find(c => c.id === 'app-instances');
+  if (!c || SEL.cmp || !timeSummary([c], 'apply_v2').common.length) return '';
+  // Show the actual map edit from the measured files. The service template
+  // also changes, so the full diff and the description cover both files.
+  const hunk = c.tools.tend.diff.split('\n--- ')[0].split('\n').slice(3).join('\n').trimEnd();
+  if (!/^-\s+beta\s+=/m.test(hunk) || !/^\+\s+delta\s+=/m.test(hunk)) return '';
+  return `<section class="band figures"><div class="wrap example">
+    <div>
+      <p class="eyebrow">Service management</p>
+      <h2>Retire a service by deleting one line</h2>
+      <p>Remove <code>beta</code> from the instance map. On the next apply, tend uses its saved state to stop the service and remove its systemd unit, account, files and directory.</p>
+      <p>The Ansible and pyinfra configs specify what to remove. The full edit also adds <code>delta</code>, moves <code>gamma</code> to another port and changes the shared service unit.</p>
+      <a href="#case-app-instances/diff">Compare the three edits →</a>
+    </div>
+    <div>
+      <div class="file"><div class="fh"><code>main.hcl</code><span>tend · instance map</span></div>${diffBlock(hunk)}</div>
+      <div class="scroll"><table aria-label="Full edit across the service instances">
+        <thead><tr><th>Full edit</th>${toolHeads()}</tr></thead>
+        <tbody><tr><td>Lines changed</td>${byTool(t => `<td class="n">${num(sv(c, t, 'v2_diff'))}</td>`)}</tr>
+        <tr><td>Median time</td>${byTool(t => `<td class="n">${secs(med(c.id, t, 'apply_v2'))}</td>`)}</tr></tbody>
+      </table></div>
+    </div>
+  </div></section>`;
+}
+
 function overview() {
   const cs = measured();
   if (!cs.length) return `<section class="band wrap"><h1>tend, Ansible and pyinfra</h1>
@@ -230,8 +324,8 @@ function overview() {
   const removed = edits.filter(c => c.tags.includes('removal')).length;
   const env = RUN.environment;
   const mix = RUN.separate_preview
-    ? `Of ${edits.length} edits, ${edits.length - removed} keep every managed resource and ${removed} remove at least one.`
-    : 'In this earlier run every edit included a removal, and the first deploy followed a preview on the same host.';
+    ? `The ${edits.length} edits include ${edits.length - removed} that keep all managed resources and ${removed} that remove at least one.`
+    : 'In this run every edit includes a removal.';
   const group = (title, intro, labels, header) => `<div><h3>${title}</h3><p class="note">${intro}</p>
     ${checks(cs, labels, header)}${exceptions(cs, labels)}</div>`;
   const metrics = [['lines', 'Lines of config', 'Code and templates in v1'], ['v2_diff', 'Lines edited', 'Additions and deletions for v2'],
@@ -241,40 +335,25 @@ function overview() {
     }).join('');
   return `
   ${SEL.cmp && !!RUN.separate_preview !== !!SEL.cmp.separate_preview ? '<p class="wrap notyet">These runs have different edits and preview setups. Treat their times separately.</p>' : ''}
-  <section class="intro"><div class="wrap hero">
-    <div class="summary">
-      <div><p class="eyebrow">Linux configuration benchmarks</p>
-        <h1>tend, Ansible and pyinfra</h1></div>
-      <p class="lead">We ran ${plural(cs.length, 'case')} on Ubuntu hosts, with ${plural(RUN.reps, 'repetition')} per tool. ${mix}</p>
-      <div class="actions"><a href="#times">Compare times</a><a href="#configs">Read configs</a></div>
-      <div class="legend">${byTool(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`)}</div>
-    </div>
-    <div class="board">
-      <div class="titlebar">verify.sh · results on the hosts</div>
-      <div class="highlights">
-        <h2>Did the host match the spec?</h2>
-        ${checks(cs, VERIFIED, 'Verified')}
-        <p>Each fraction counts verified applies out of attempts. The same script checks every tool. A fleet passes only if every host passes.${cs.some(c => c.fleet_of) ? ' One fleet case ends after the first deploy and its repeat.' : ''}</p>
-        ${exceptions(cs, VERIFIED)}
-      </div>
-    </div>
-  </div></section>
-  <section class="band figures"><div class="wrap">
-    <p class="eyebrow">Tool reports</p><h2>Repeat applies and previews</h2>
-    <div class="two reports">
-      ${group('Did a repeat change anything?', 'We applied each config a second time and counted runs that reported zero changes.', REPEATS, 'Zero changes')}
-      ${group('Did the preview finish?', 'We also checked for empty plans on clean hosts. The last row compares change counts before and after drift when both plans finished.', PREVIEWS, 'Dry runs')}
-    </div>
-    <p class="note caveat">Links identify exceptions. A stopped preview can show a partial diff. A completed preview can miss changes. Only first deploys, repairs and edits have independent host checks.</p>
-  </div></section>
+  ${performance(cs)}
+  ${instanceExample(cs)}
   <section id="times" class="band"><div class="wrap">
     <p class="eyebrow">Wall time</p><h2>How long did it take?</h2>
-    <p class="lead">${RUN.separate_preview ? 'Fresh previews and first deploys start on independently prepared hosts.' : 'First deploys here used the preview host, except in the deploy-only fleet case.'} The 100-file and three-host cases have their own views. ${RUN.separate_preview ? 'Filter edits by whether they remove a resource. Each group contains different tasks.' : ''}</p>
+    <p class="lead">${RUN.separate_preview ? 'Fresh previews and first deploys start on independently prepared hosts.' : 'First deploys here used the preview host, except in the deploy-only fleet case.'} The 100-file and three-host cases have separate views. ${mix}</p>
     <div id="timings">${timings(cs)}</div>
     <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs. <a href="#method">How we tested</a></p>
     <p class="meta"><a href="#runs">${esc(RUN.id)}</a> · ${esc(env.image)} · ${esc(env.target_size)} · ${esc(env.region)} · ${RUN.lanes} lanes · ${RUN.expected ? `${RUN.completed}/${RUN.expected} scenarios completed` : 'run in progress'}${esc(reusedNote(RUN))}</p>
   </div></section>
   <section class="band figures"><div class="wrap">
+    <p class="eyebrow">Verification</p><h2>What did each tool get right?</h2>
+    <div class="reports">
+      ${group('Verified on the host', 'The same script checks each apply. For fleets, every host must pass. The short fleet case ends after the repeat.', VERIFIED, 'Verified')}
+      ${group('Repeat applies', 'We applied each config a second time and counted runs that reported zero changes.', REPEATS, 'Zero changes')}
+      ${group('Previews', 'The last row compares reported changes before and after drift when both previews finished.', PREVIEWS, 'Dry runs')}
+    </div>
+    <p class="note caveat">Links identify exceptions. A stopped preview can show a partial diff. A completed preview can miss changes. Only first deploys, repairs and edits have independent host checks.</p>
+  </div></section>
+  <section class="band"><div class="wrap">
     <p class="eyebrow">Implementation</p><h2>What did we write?</h2>
     <p class="lead">These counts describe the code. Each <a href="#cases">case</a> explains which settings the tool manages directly and which need scripts. Explicit absence is a desired state, just like presence.</p>
     <div class="metrics">${metrics}</div>
@@ -372,13 +451,13 @@ function configCases() {
   });
 }
 
-function codeSection(c, currentLink) {
+function codeSection(c, currentLink, view) {
   if (!hasCode(c)) return '';
   return `<section class="band" id="code"><div class="wrap wide">
     <h2>${RUN ? 'Benchmarked files' : 'The implementations'}</h2>
     ${currentLink}
-    <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${ui.view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${ui.view === 'diff'}">Edit to v2</button></div>
-    ${columns(c, ui.view)}
+    <div class="tabs" role="tablist"><button role="tab" data-view="v1" aria-selected="${view === 'v1'}">v1</button><button role="tab" data-view="diff" aria-selected="${view === 'diff'}">Edit to v2</button></div>
+    ${columns(c, view)}
   </div></section>`;
 }
 
@@ -411,7 +490,7 @@ function fleetLine(f) {
   return `Runs on ${f.v1.length} hosts, which each tool reads from the same hosts.json: ${f.v1.map(h => `${h.name} (${h.role})`).join(', ')}. Every step is one command of the tool for all of them, checked on each host.${moved.length ? ` In v2 ${moved.join(', ')}.` : ''}`;
 }
 
-function caseView(id) {
+function caseView(id, view) {
   const c = D.cases.find(x => x.id === id);
   if (!c) return `<section class="band"><div class="wrap"><h1>No case “${esc(id)}”</h1></div></section>`;
   const config = configCases().find(x => x.id === c.id);
@@ -475,7 +554,7 @@ function caseView(id) {
     </div>
   </div></section>
   ${notes ? `<section class="band"><div class="wrap"><h2>How the configs express state</h2><p class="lead">AI review of the code below. Explicit absence and automatic cleanup both express the intended state.</p><div class="reviews">${notes}</div></div></section>` : ''}
-  ${c.fleet_of ? '' : codeSection(c, currentLink)}
+  ${c.fleet_of ? '' : codeSection(c, currentLink, view)}
   <section class="band"><div class="wrap">
     <details open><summary>Specification</summary>${md(c.spec)}</details>
     ${c.verify ? `<details><summary>verify.sh</summary>${codeBlock(c.verify)}</details>` : ''}
@@ -628,7 +707,10 @@ function render() {
   else if (h === 'runs') html = withRun(SEL.run, null, runsView);
   else if (h === 'method') html = methodView();
   else if (h === 'code') return;
-  else if (h.startsWith('case-')) html = caseView(h.slice(5));
+  else if (h.startsWith('case-')) {
+    const [id, view] = h.slice(5).split('/');
+    html = caseView(id, view === 'diff' ? 'diff' : 'v1');
+  }
   else html = overview();
   $('#app').innerHTML = html;
   document.querySelectorAll('.top nav a').forEach(a => {
@@ -735,7 +817,8 @@ $('#app').addEventListener('change', e => {
 $('#app').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]');
   if (b) {
-    ui.view = b.dataset.view;
+    const base = location.hash.split('/')[0];
+    history.replaceState(null, '', base + (b.dataset.view === 'diff' ? '/diff' : ''));
     const y = window.scrollY;
     render();
     window.scrollTo(0, y);
@@ -750,8 +833,9 @@ $('#cmp').addEventListener('change', e => {
   if (!SEL.cmp && location.hash === '#compare') location.hash = 'overview'; else render();
 });
 function jump() {
-  const id = decodeURIComponent(location.hash.slice(1)).split('/')[0];
-  const at = (id === 'times' || id.startsWith('configs-')) && document.getElementById(id);
+  const [id, view] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const at = id.startsWith('case-') && view === 'diff' ? $('#code')
+    : (id === 'times' || id.startsWith('configs-')) && document.getElementById(id);
   if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
 }
 addEventListener('hashchange', () => { render(); jump(); });

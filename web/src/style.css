@@ -90,7 +90,7 @@ select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var
 .lead{font-size:18px;color:var(--mute);max-width:70ch}
 .hero{display:flex;flex-wrap:wrap;gap:56px;align-items:center;padding-block:64px 72px}
 .summary{display:flex;flex-direction:column;gap:28px;flex:1 1 440px}
-.hero h1{font-size:64px}
+.hero h1{font-size:clamp(48px,4.8vw,64px)}
 .hero .lead{max-width:520px;font-size:19px}
 .actions{display:flex;flex-wrap:wrap;gap:12px}
 .actions a{background:var(--green);color:#fff;text-decoration:none;padding:13px 22px;border-radius:8px;font:600 15px Inter,sans-serif}
@@ -103,7 +103,7 @@ select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var
 .board{flex:1 1 520px;background:var(--ink);color:#E6E4DE;border-radius:14px;box-shadow:0 30px 60px -30px rgba(21,23,26,.45);--mute:#B9BCC0;--tend:#8FD3A6;--tend2:#E8C07D;--ansible:#F08C7E;--pyinfra:#9CC3F0}
 .titlebar{display:flex;align-items:center;gap:56px;border-bottom:1px solid #2A2E33;padding:12px 16px;color:#B9BCC0;font:12px 'JetBrains Mono',monospace}
 .titlebar::before{content:'';flex:none;width:11px;height:11px;background:#3A3F45;box-shadow:19px 0 #3A3F45,38px 0 #3A3F45;border-radius:50%}
-.highlights{display:grid;gap:24px;padding:24px}
+.highlights{display:grid;gap:12px;padding:4px 26px 22px}
 .figures{background:var(--panel);border-top:1px solid var(--line);padding-block:56px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:40px}
 .metric h3{font-weight:600;font-size:16px;margin-bottom:10px;display:flex;gap:4px 12px;flex-wrap:wrap}
@@ -186,16 +186,16 @@ details.inline[open] summary{margin-bottom:6px}
 .plain li,.two p{overflow-wrap:anywhere}
 
 @media(max-width:1079px){
-  .hero{gap:36px}
+  .hero{gap:30px;padding-block:42px}
   .summary,.board{flex-basis:100%}
   .hero .lead{max-width:65ch}
 }
 @media(max-width:640px){
   .wrap{padding-inline:20px}
-  .hero{padding-block:44px;gap:32px}
+  .hero{padding-block:32px;gap:24px}
   h1,.hero h1{font-size:clamp(36px,10vw,44px)}
   .summary{gap:20px}
-  .highlights{padding:18px}
+  .highlights{padding:2px 18px 18px}
   .actions a{padding-inline:16px}
   .metrics{gap:30px}
   .figures{padding-block:36px}
@@ -204,33 +204,57 @@ details.inline[open] summary{margin-bottom:6px}
   .top nav a{font-size:13px}
   .actions a{flex:auto;text-align:center;font-size:14px;padding-inline:10px}
   .hero .legend{font-size:13px;column-gap:12px}
+  .hero .lead{font-size:17px}
+  .summary{gap:16px}
   .metric h3 small{font-size:12px}
   .row{font-size:13px;gap:6px}
   .titlebar{font-size:11px}
 }
 
-/* Independent end-state checks and the tools' own reports. */
+/* All four rows of the timing table use the same scale. */
+.hero h1 span{color:var(--green);white-space:nowrap}
 .board .scroll{background:transparent;border:0;border-radius:0}
-.board h2{font-size:clamp(24px,2.4vw,32px);color:white}
-.board p{color:var(--mute);font-size:14px}
-.board .checks{font:500 16px/1.5 'JetBrains Mono',monospace}
-.board .checks th{font-family:Inter,sans-serif}
-.board .checks :is(td,th){background:transparent;border-color:#393E43}
-.board .checks thead th:first-child{color:var(--mute)}
-.board .checks tr:hover{background:transparent}
-.board .checks thead th{font-size:14px}
+.board p{color:var(--mute);font-size:13px;line-height:1.5}
+.board table{font-size:16px}
+.board :is(td,th){vertical-align:middle;padding:14px 10px;border-color:#35393E}
+.board thead th{font-size:15px;background:transparent}
+.board thead th:first-child{color:var(--mute)}
+.board tbody th{font-weight:500}
+.board th small{display:block;color:var(--mute);font-size:12px;font-weight:400}
+.board td{width:23%;text-align:end;font:500 17px/1.4 'JetBrains Mono',monospace;white-space:nowrap}
+.board .track{background:#32363A;height:7px;margin-top:7px}
+.board :is(th,td):first-child{padding-inline-start:0}
+.board tr:last-child th[scope=row]{border:0}
+.board tbody tr:hover{background:transparent}
 .board .c-tend2{color:var(--tend2)}
-.board a{color:var(--tend)}
+.board a{color:white;text-decoration-color:#72777C;text-underline-offset:4px}
+.board a:hover{color:var(--tend)}
+.board a:focus-visible{outline-color:var(--tend)}
+.cmp .board td{width:19%}
+.other-times{display:flex;gap:8px 18px;flex-wrap:wrap;border-top:1px solid #35393E;padding-top:14px;font-size:13px;color:var(--mute)}
+.other-times a,.board p a{color:var(--tend);text-underline-offset:3px}
+.example{display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:clamp(32px,5vw,76px)}
+.example p:not(.eyebrow){margin-top:16px;max-width:62ch;color:var(--mute);font-size:17px}
+.example a{display:inline-block;margin-top:20px;font-weight:600;text-underline-offset:4px}
+.example .file{margin:0 0 16px}
+.example .cfg{padding:20px;font-size:clamp(12px,1vw,14px)}
+.example .add,.example .del{margin-inline:-20px;padding-inline:20px}
+.example .add{background:#8FD3A611}
+.example .del{background:#F08C7E12}
+.example .scroll{border-radius:10px}
+.example :is(th,td){padding-inline:16px}
+.example td.n{font-family:'JetBrains Mono',monospace}
+
+/* Independent end-state checks and the tools’ own reports. */
 .checks tbody th{font-weight:500}
 .checks th:first-child{padding-inline-start:16px}
 .checks tr:last-child th{border:0}
 .checks td:last-child,.checks th:last-child{padding-inline-end:16px}
-.board .checks :first-child{padding-inline-start:0}
-.board .checks :last-child{padding-inline-end:0}
 .checks td{font-variant-numeric:tabular-nums}
 .reports,.reviews,.band .metrics{margin-block-start:28px}
-.reports>div{display:flex;flex-direction:column}
-.reports .note{margin:8px 0 18px;min-height:4.7em;max-width:62ch}
+.reports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));gap:28px}
+.cmp .reports{grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}
+.reports .note{margin:8px 0 18px;min-height:3.2em;max-width:62ch}
 .band h2+.lead{margin-top:14px}
 .outcomes,.reviews{display:grid;gap:18px;margin-top:20px}
 .reviews{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px}
@@ -239,7 +263,6 @@ details.inline[open] summary{margin-bottom:6px}
 .caveat{margin-top:20px;max-width:94ch}
 .checks small,.times small{display:block;font-size:12px;color:var(--mute);margin-top:3px}
 .checks small{color:#8B4718}
-.board small{color:#FFCE87}
 
 /* Use identical scales across tools for the selected workload and step. */
 .controls{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-block:30px 18px}
@@ -252,6 +275,7 @@ details.inline[open] summary{margin-bottom:6px}
 .times td.n{width:18%}
 .times :is(th,td){padding:14px 18px}
 @media(max-width:900px){
+  .example{grid-template-columns:1fr}
   .reports .note{min-height:0}
   .controls{grid-template-columns:1fr 1fr;gap:12px}
   .controls label:first-child{grid-column:1/-1}
@@ -263,16 +287,23 @@ details.inline[open] summary{margin-bottom:6px}
   .chart .row{font-size:14px}
   .times :is(td,th){padding:10px 6px}
   .times small{white-space:normal}
-  .checks :is(th,td),.board .checks :is(th,td){font-size:13px;padding:10px 6px}
+  .checks :is(th,td){font-size:13px;padding:10px 6px}
   .checks th:first-child{padding-inline-start:8px}
   .checks td:last-child,.checks th:last-child{padding-inline-end:8px}
-  .board .checks thead th{font-size:12px}
-  .board .checks :first-child{padding-inline-start:0}
-  .board .checks :last-child{padding-inline-end:0}
+  .board :is(th,td){font-size:14px;padding:10px 5px}
+  .board thead th{font-size:13px}
+  .board .track{height:5px}
+  .example :is(td,th){padding:10px 8px}
+  .example .cfg{font-size:12px}
+  .hero h1 span{display:inline-block}
   .board p{font-size:13px}
 }
 @media(max-width:400px){
-  .highlights{padding:14px;gap:14px}
-  .checks :is(th,td),.board .checks :is(th,td){font-size:12px;padding:9px 4px}
+  .highlights{padding:0 12px 14px}
+  .board :is(th,td),.board thead th{font-size:12px;padding:9px 4px}
+  .board th small,.board p{font-size:12px}
+  .other-times{font-size:12px;column-gap:10px}
+  .example :is(td,th){padding:10px 5px;font-size:12px}
+  .checks :is(th,td){font-size:12px;padding:9px 4px}
   .checks small{white-space:normal;font-size:11px}
 }
