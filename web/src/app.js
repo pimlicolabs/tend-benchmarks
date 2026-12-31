@@ -11,30 +11,20 @@ const UNIT = {tend: 'resource', tend2: 'resource', ansible: 'task', pyinfra: 'op
 const STEP = {
   check_fresh: ['Preview on a fresh host', 'Dry run of v1 before anything is there'],
   apply_v1: ['First deploy', 'Apply v1 to a fresh host'],
-  noop_v1: ['No-op apply', 'Apply v1 again: nothing to change'],
-  check_clean: ['Clean check', 'Dry run on the converged host: should report nothing'],
+  noop_v1: ['Repeat apply', 'Apply v1 again with zero reported changes'],
+  check_clean: ['Clean check', 'Dry run on the converged host with zero reported changes'],
   drift_check: ['Drift check', 'Dry run after hand edits on the host'],
   drift_fix: ['Drift repair', 'Apply v1 after the hand edits'],
-  apply_v2: ['Change', 'Apply the edited config, v2, removals included'],
-  noop_v2: ['No-op after the change', 'Apply v2 again'],
-};
-const PROP = {
-  apply_v1: 'First deploy correct',
-  idempotent_v1: 'Second apply changes nothing',
-  check_fresh: 'Can preview a first deploy',
-  clean_check_empty: 'Dry run on a converged host is empty',
-  drift_detected: 'Dry run reports hand edits',
-  drift_fixed: 'Apply undoes hand edits',
-  apply_v2: 'Edit applied correctly, removals included',
-  idempotent_v2: 'Apply after the edit changes nothing',
+  apply_v2: ['Config edit', 'Apply the edited config to a host running v1'],
+  noop_v2: ['Repeat after edit', 'Apply v2 again with zero reported changes'],
 };
 // SEL holds the runs picked in the header. RUN and D.cases are the first one's
-// (the code, notes and scores as they were when it ran), with the second's
+// (the code and notes as they were when it ran), with the second's
 // tend added as 'tend2'.
 let D = null, RUN = null, SEL = {run: null, cmp: null};
-const ui = {view: 'v1'};
+const ui = {view: 'v1', scope: 'regular', step: 'apply_v1', total: false};
 
-const secs = x => x == null ? '–' : x < 60 ? `${x < 10 ? x.toFixed(1) : Math.round(x)} s` : `${Math.floor(x / 60)} m ${String(Math.round(x % 60)).padStart(2, '0')} s`;
+const secs = x => x == null ? '–' : x < 60 ? `${x.toFixed(1)} s` : `${Math.floor(Math.round(x) / 60)} m ${String(Math.round(x) % 60).padStart(2, '0')} s`;
 const num = x => x == null ? '–' : String(x);
 const single = () => D.cases.filter(c => !c.fleet_of);
 const st = (c, t) => c.tools[t] && c.tools[t].static;
@@ -51,13 +41,6 @@ function sv(c, t, key) {
 const res = (id, t) => RUN && RUN.cases[id] && RUN.cases[id][t];
 const med = (id, t, step) => { const r = res(id, t); return r && r.steps[step] ? r.steps[step].median : null; };
 
-// The first sentence of a note, for lists that link to the full text.
-function firstSentence(x) {
-  const m = String(x || '').match(/^(.+?)(?:[.:;](?:\s|$)| — | \(e\.g\.)/);
-  const t = m ? m[1] : String(x || '');
-  return t.length > 160 ? t.slice(0, 157).replace(/\s+\S*$/, '') + '…' : t;
-}
-
 // Totals over the cases every tool has a value for, so no tool is summed over fewer cases.
 function totals(get, cases) {
   const ok = cases.filter(c => TOOLS.every(t => get(c, t) != null));
@@ -66,29 +49,14 @@ function totals(get, cases) {
   return {sum, n: ok.length};
 }
 
-function bars(vals, fmt, lowerBetter = true) {
+function bars(vals, fmt) {
   const v = TOOLS.map(t => vals[t]).filter(x => x != null);
   const max = Math.max(...v, 1e-9);
-  const best = v.length ? (lowerBetter ? Math.min(...v) : Math.max(...v)) : null;
   return TOOLS.map(t => {
     const x = vals[t];
     const w = x == null ? 0 : Math.max(1.5, 100 * x / max);
-    return `<div class="row"><span class="lab">${NAME[t]}</span><div class="track"><div class="fill t-${t}" style="width:${w}%"></div></div><span class="val${x === best ? ' best' : ''}">${x == null ? '–' : esc(fmt(x))}</span></div>`;
+    return `<div class="row"><span class="lab">${esc(NAME[t])}</span><div class="track"><div class="fill t-${t}" style="width:${w}%"></div></div><span class="val">${x == null ? '–' : esc(fmt(x))}</span></div>`;
   }).join('');
-}
-
-function propScore(id, t) {
-  const r = res(id, t);
-  if (!r) return null;
-  const vals = Object.values(r.props);
-  return {pass: vals.filter(v => v === 1).length, total: vals.length};
-}
-
-function yn(v) {
-  if (v == null) return '<span class="note">–</span>';
-  if (v === 1) return '<span class="yes">yes</span>';
-  if (v === 0) return '<span class="no">no</span>';
-  return `<span class="part">${Math.round(v * 100)}%</span>`;
 }
 
 // --- markdown, enough for the repository's own docs ---
@@ -141,100 +109,176 @@ function md(src) {
 }
 
 // --- views ---
-function overview() {
-  const cs = single();
-  const lines = totals((c, t) => sv(c, t, 'lines'), cs);
-  const edit = totals((c, t) => sv(c, t, 'v2_diff'), cs);
-  const escp = totals((c, t) => sv(c, t, 'escapes'), cs);
-  const rm = totals((c, t) => sv(c, t, 'removals'), cs);
-  const units = totals((c, t) => sv(c, t, 'units'), cs);
-  const T = step => totals((c, t) => med(c.id, t, step), cs);
-  const first = T('apply_v1'), noop = T('noop_v1'), change = T('apply_v2');
-  const fleetCase = D.cases.find(c => c.fleet_of);
-  const fleet = {};
-  if (fleetCase) TOOLS.forEach(t => { fleet[t] = med(fleetCase.id, t, 'apply_v1'); });
-  const props = {};
-  TOOLS.forEach(t => {
-    let p = 0, n = 0;
-    cs.forEach(c => { const s = propScore(c.id, t); if (s) { p += s.pass; n += s.total; } });
-    props[t] = n ? 100 * p / n : null;
+const VERIFIED = {
+  apply_v1: 'First deploy',
+  drift_fix: 'Drift repair',
+  apply_v2: 'Config edit',
+};
+const REPEATS = {
+  noop_v1: 'After first deploy',
+  noop_v2: 'After config edit',
+};
+const PREVIEWS = {
+  check_fresh: 'Fresh host · finished',
+  check_clean: 'Clean host · empty',
+  drift_check: 'After drift · finished',
+  more_changes: 'More changes than clean',
+};
+const EMPTY = ['noop_v1', 'noop_v2', 'check_clean'];
+
+const measured = () => D.cases.filter(c => RUN?.cases[c.id]);
+const byTool = f => TOOLS.map(t => f(t)).join('');
+const toolHeads = () => byTool(t => `<th class="n c-${t}" scope="col">${esc(NAME[t])}</th>`);
+const caseLink = (c, title = c.id) => `<a href="#case-${esc(c.id)}">${esc(title)}</a>`;
+const step = (c, t, key) => res(c.id, t)?.steps[key];
+
+// A stopped dry run has no usable count. It can still have shown a diff.
+function checks(cases, labels, title) {
+  const rows = Object.entries(labels).map(([key, label]) => {
+    const cells = TOOLS.map(t => {
+      const xs = cases.map(c => step(c, t, key)).filter(Boolean);
+      const sum = k => xs.reduce((a, x) => a + x[k], 0);
+      const n = sum('n'), total = sum('attempts'), stopped = sum('stopped');
+      if (!total) return null;
+      return `<td class="n">${n}/${total}${stopped ? `<small>${stopped} stopped</small>` : ''}</td>`;
+    });
+    if (!cells.some(Boolean)) return '';
+    return `<tr><th scope="row">${label}</th>${cells.map(x => x || '<td class="n">–</td>').join('')}</tr>`;
+  }).join('');
+  if (!rows) return '';
+  return `<div class="scroll"><table class="checks" aria-label="${esc(title)}"><thead><tr><th>${esc(title)}</th>${toolHeads()}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function exceptions(cases, labels) {
+  return byTool(t => {
+    const affected = cases.filter(c => Object.keys(labels).some(key => {
+      const x = step(c, t, key);
+      return x && x.n < x.attempts;
+    }));
+    return affected.length ? `<p class="exceptions"><strong>${esc(NAME[t])}</strong> · ${affected.map(c => caseLink(c)).join(', ')}</p>` : '';
   });
+}
 
-  const env = RUN ? `${RUN.reps} repetition${RUN.reps === 1 ? '' : 's'} per case, tools rotated across ${RUN.lanes} lanes of ${RUN.environment.target_size} droplets in ${RUN.environment.region} · ${RUN.environment.image}${RUN.expected ? ` · ${RUN.completed}/${RUN.expected} scenarios completed` : ''} · run ${RUN.id}${reusedNote(RUN)}${SEL.cmp ? ` · ${NAME.tend2} from run ${SEL.cmp.id}` : ''}` : '';
-  const metric = (label, note, vals, fmt, lower = true) => `<div class="metric"><h3>${label}<small>${esc(note)}</small></h3>${bars(vals, fmt, lower)}</div>`;
+function scopeCases(cases) {
+  const fleet = c => c.fleet || c.fleet_of;
+  const scale = c => c.tags?.includes('scale');
+  const edited = cases.filter(c => !c.fleet_of);
+  const groups = [
+    ['regular', 'Single host', cases.filter(c => !fleet(c) && !scale(c))],
+    ['scale', '100 files', cases.filter(scale)],
+    ['fleet', 'Three hosts', cases.filter(fleet)],
+    ['all', 'All cases', cases],
+  ];
+  // Earlier runs predate the removal tags and always included cleanup.
+  if (RUN.separate_preview) {
+    groups.push(['keep', 'Edit without removal', edited.filter(c => !c.tags.includes('removal'))],
+                ['remove', 'Edit with removal', edited.filter(c => c.tags.includes('removal'))]);
+  }
+  return groups.filter(([, , cs]) => cs.length);
+}
 
-  const metrics = [
-    metric('Lines of configuration', `v1, ${lines.n} cases`, lines.sum, num),
-    metric('Steps to read', 'resources, tasks, operations', units.sum, num),
-    metric('Lines changed for the edit', 'v1 → v2, removals included', edit.sum, num),
-    metric('Shell escape hatches', 'exec, command/shell, server.shell', escp.sum, num),
-    metric('Removal steps written', 'what v2 had to spell out', rm.sum, num),
-    RUN && metric('Checks passed', 'idempotency, drift, removals', props, x => `${Math.round(x)}%`, false),
-  ].filter(Boolean);
+function median(values) {
+  const v = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
 
-  const highlights = RUN ? [
-    metric('First deploy', `${first.n} cases`, first.sum, secs),
-    metric('No-op apply', `${noop.n} cases`, noop.sum, secs),
-    metric('Apply an edit', `${change.n} cases`, change.sum, secs),
-  ] : metrics.splice(0, 3);
-  const fleetMetric = fleetCase && TOOLS.some(t => fleet[t] != null)
-    ? metric(esc(fleetCase.title), 'first deploy, 3 hosts', fleet, secs) : '';
+function timeCell(c, t, key) {
+  const x = step(c, t, key);
+  if (!x) return '–';
+  if (!x.n) {
+    if (x.stopped === x.attempts) return 'Stopped';
+    return EMPTY.includes(key) ? 'Not empty' : 'Unverified';
+  }
+  return `${secs(x.median)}<small>${x.n > 1 ? `${secs(x.min)}–${secs(x.max)}` : ''}${x.n < x.attempts ? ` · ${x.n}/${x.attempts}` : ''}</small>`;
+}
 
-  const head = `<tr><th rowspan="2">Case</th>${['Lines', 'First deploy', 'No-op', 'Edit (v2)', 'Checks'].map(h => `<th colspan="${TOOLS.length}" class="grp">${h}</th>`).join('')}</tr><tr>${Array(5).fill(TOOLS.map((t, i) => `<th class="n c-${t}${i === 0 ? ' grp' : ''}">${NAME[t]}</th>`).join('')).join('')}</tr>`;
-  const cell = (vals, fmt, lower = true, why = {}) => {
-    const v = TOOLS.map(t => vals[t]).filter(x => x != null);
-    const best = v.length ? (lower ? Math.min(...v) : Math.max(...v)) : null;
-    return TOOLS.map((t, i) => `<td class="n${i === 0 ? ' grp' : ''}${vals[t] != null && vals[t] === best && v.length > 1 ? ' best' : ''}">${vals[t] == null ? (why[t] ? `<span class="wrong" title="${esc(why[t])}">wrong</span>` : '–') : esc(fmt(vals[t]))}</td>`).join('');
-  };
-  // A step that ran but never gave a correct result has no median: say so.
-  const stepCell = (c, step) => cell(per(t => med(c.id, t, step)), secs, true,
-    per(t => { const r = res(c.id, t), x = r && r.steps[step]; return x && x.median == null && x.excluded ? 'every run of this step gave a wrong result or failed' : ''; }));
-  const per = f => Object.fromEntries(TOOLS.map(t => [t, f(t)]));
-  const rows = D.cases.map(c => {
-    const ls = per(t => c.fleet_of ? null : sv(c, t, 'lines'));
-    const ps = per(t => { const s = propScore(c.id, t); return s ? s.pass : null; });
-    const tot = TOOLS.map(t => propScore(c.id, t)).find(Boolean);
-    return `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${cell(ls, num)}${stepCell(c, 'apply_v1')}${stepCell(c, 'noop_v1')}${stepCell(c, 'apply_v2')}${cell(ps, x => tot ? `${x}/${tot.total}` : x, false)}</tr>`;
+// Each tool gets the same cases, and each case the same weight in the median.
+function timings(cases) {
+  const groups = scopeCases(cases);
+  const [scope, , cs] = groups.find(([k]) => k === ui.scope) || groups[0];
+  const keys = D.steps.filter(k => cs.some(c => TOOLS.some(t => step(c, t, k))));
+  if (!keys.length) return '<p>No timed steps in this selection.</p>';
+  const key = keys.includes(ui.step) ? ui.step : keys[0];
+  const target = t => t === 'tend2' ? SEL.cmp.reps : RUN.reps;
+  const common = cs.filter(c => TOOLS.every(t => step(c, t, key)?.n === target(t)));
+  const values = Object.fromEntries(TOOLS.map(t => {
+    const times = common.map(c => med(c.id, t, key));
+    return [t, !times.length ? null : ui.total ? times.reduce((a, x) => a + x, 0) : median(times)];
+  }));
+  const rows = cs.map(c => {
+    const edit = c.fleet_of ? 'Deploy and repeat only' : c.tags.includes('removal') || !RUN.separate_preview ? 'Edit with removal' : 'Edit without removal';
+    return `<tr><td>${caseLink(c, c.title)}<small>${edit}${!common.includes(c) ? ' · excluded from summary' : ''}</small></td>${byTool(t => `<td class="n">${timeCell(c, t, key)}</td>`)}</tr>`;
   }).join('');
+  return `<div class="controls">
+    <label>Workload<select id="scope">${groups.map(([k, l, xs]) => `<option value="${k}" ${k === scope ? 'selected' : ''}>${l} (${xs.length})</option>`).join('')}</select></label>
+    <label>Step<select id="step">${keys.map(k => `<option value="${k}" ${k === key ? 'selected' : ''}>${esc(STEP[k][0])}</option>`).join('')}</select></label>
+    <label>Summary<select id="aggregate"><option value="median">Median across cases</option><option value="sum" ${ui.total ? 'selected' : ''}>Sum across cases</option></select></label>
+  </div>
+  <div class="timing-summary" aria-live="polite">
+    <div><h3>${esc(STEP[key][0])}</h3><p class="note">${esc(STEP[key][1])}. ${common.length} of ${plural(cs.length, 'case')} included.</p></div>
+    ${common.length ? `<div class="chart">${bars(values, secs)}</div>` : '<p>No case has a full set of comparable timings for this step.</p>'}
+  </div>
+  <div class="scroll"><table class="matrix times"><thead><tr><th>Case</th>${toolHeads()}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
 
-  const gaps = TOOLS.map(t => {
-    const g = [];
-    cs.forEach(c => (c.tools[t] && c.tools[t].notes && c.tools[t].notes.gaps || []).forEach(x => g.push({...x, c})));
-    if (!g.length) return '';
-    return `<div><h3 class="c-${t}">${NAME[t]} <span class="note">· ${g.length}</span></h3><ul class="plain">${g.map(x => `<li>${esc(firstSentence(x.missing))} <a href="#case-${esc(x.c.id)}">${esc(x.c.id)}</a></li>`).join('')}</ul></div>`;
-  }).join('');
-
+function overview() {
+  const cs = measured();
+  if (!cs.length) return `<section class="band wrap"><h1>tend, Ansible and pyinfra</h1>
+    <p class="lead">No measurements yet. <a href="#configs">Compare the configurations</a> or read <a href="#method">how to run the benchmarks</a>.</p></section>`;
+  const edits = cs.filter(c => !c.fleet_of);
+  const removed = edits.filter(c => c.tags.includes('removal')).length;
+  const env = RUN.environment;
+  const mix = RUN.separate_preview
+    ? `Of ${edits.length} edits, ${edits.length - removed} keep every managed resource and ${removed} remove at least one.`
+    : 'In this earlier run every edit included a removal, and the first deploy followed a preview on the same host.';
+  const group = (title, intro, labels, header) => `<div><h3>${title}</h3><p class="note">${intro}</p>
+    ${checks(cs, labels, header)}${exceptions(cs, labels)}</div>`;
+  const metrics = [['lines', 'Lines of config', 'Code and templates in v1'], ['v2_diff', 'Lines edited', 'Additions and deletions for v2'],
+    ['escapes', 'Shell commands', 'Explicit calls out to a shell or command']].map(([k, title, note]) => {
+      const {n, sum} = totals((c, t) => sv(c, t, k), edits);
+      return n ? `<div class="metric"><h3>${title}<small>${note} · ${plural(n, 'case')}</small></h3>${bars(sum, num)}</div>` : '';
+    }).join('');
   return `
+  ${SEL.cmp && !!RUN.separate_preview !== !!SEL.cmp.separate_preview ? '<p class="wrap notyet">These runs have different edits and preview setups. Treat their times separately.</p>' : ''}
   <section class="intro"><div class="wrap hero">
     <div class="summary">
-      <div>
-        <p class="eyebrow">Benchmarks</p>
-        <h1>tend, Ansible and pyinfra</h1>
-      </div>
-      <p class="lead">${RUN
-        ? `We ran the same ${cs.length} configurations on fresh Ubuntu hosts. Each tool had to deploy them, repair hand edits and remove resources when the config changed.`
-        : 'Compare the same server configurations in all three tools. No runs have been recorded yet.'}</p>
+      <div><p class="eyebrow">Linux configuration benchmarks</p>
+        <h1>tend, Ansible and pyinfra</h1></div>
+      <p class="lead">We ran ${plural(cs.length, 'case')} on Ubuntu hosts, with ${plural(RUN.reps, 'repetition')} per tool. ${mix}</p>
       <div class="actions"><a href="#configs">Compare configs</a><a href="#method">How we tested</a></div>
-      <div class="legend">${TOOLS.map(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`).join('')}</div>
+      <div class="legend">${byTool(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`)}</div>
     </div>
     <div class="board">
-      <div class="titlebar">${RUN ? 'Apply times · sum of case medians' : 'Configuration'}</div>
-      <div class="highlights">${highlights.join('')}</div>
+      <div class="titlebar">verify.sh · results on the hosts</div>
+      <div class="highlights">
+        <h2>Did the host match the spec?</h2>
+        ${checks(cs, VERIFIED, 'Verified')}
+        <p>Each fraction counts verified applies out of attempts. The same script checks every tool. A fleet passes only if every host passes.${cs.some(c => c.fleet_of) ? ' One fleet case ends after the first deploy and its repeat.' : ''}</p>
+        ${exceptions(cs, VERIFIED)}
+      </div>
     </div>
   </div></section>
-  <section class="band figures" aria-label="Benchmark totals"><div class="wrap metrics">${metrics.join('')}</div></section>
-  <section class="band"><div class="wrap">
-    <p class="eyebrow">Results</p>
-    <h2>Every case</h2>
-    <p class="lead" style="margin:14px 0 24px">${RUN ? 'The table shows median times. The totals above include a case only when every tool got that step right. A slow case can dominate the total. A check counts only if it passed every time.' : 'Line counts come from the current configurations.'} The best value in each group is bold.</p>
-    <div class="scroll"><table class="matrix"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
-    ${RUN ? `<div class="two setup"><div><h3>Test environment</h3><p class="meta">${esc(env)}</p></div>${fleetMetric}</div>` : ''}
+  <section class="band figures"><div class="wrap">
+    <p class="eyebrow">Tool reports</p><h2>Repeat applies and previews</h2>
+    <div class="two reports">
+      ${group('Did a repeat change anything?', 'We applied each config a second time and counted runs that reported zero changes.', REPEATS, 'Zero changes')}
+      ${group('Did the preview finish?', 'We also checked for empty plans on clean hosts. The last row compares change counts before and after drift when both plans finished.', PREVIEWS, 'Dry runs')}
+    </div>
+    <p class="note caveat">Links identify exceptions. A stopped preview can show a partial diff. A completed preview can miss changes. Only the applies above have independent host checks.</p>
   </div></section>
   <section class="band"><div class="wrap">
-    <p class="eyebrow">Implementation notes</p>
-    <h2>Building blocks the tools lacked</h2>
-    <p class="lead" style="margin:8px 0 16px">Reported by the implementations: where the tool had no resource, module or operation for the job. Each case's page says what replaced it.</p>
-    <div class="two">${gaps || '<p class="note">No gaps recorded yet.</p>'}</div>
+    <p class="eyebrow">Wall time</p><h2>How long did it take?</h2>
+    <p class="lead">${RUN.separate_preview ? 'Fresh previews and first deploys start on independently prepared hosts.' : 'First deploys here used the preview host, except in the deploy-only fleet case.'} The 100-file and three-host cases have their own views. ${RUN.separate_preview ? 'Filter edits by whether they remove a resource. Each group contains different tasks.' : ''}</p>
+    <div id="timings">${timings(cs)}</div>
+    <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs.</p>
+    <p class="meta"><a href="#runs">${esc(RUN.id)}</a> · ${esc(env.image)} · ${esc(env.target_size)} · ${esc(env.region)} · ${RUN.lanes} lanes · ${RUN.expected ? `${RUN.completed}/${RUN.expected} scenarios completed` : 'run in progress'}${esc(reusedNote(RUN))}</p>
+  </div></section>
+  <section class="band figures"><div class="wrap">
+    <p class="eyebrow">Implementation</p><h2>What did we write?</h2>
+    <p class="lead">These counts describe the code. Each <a href="#cases">case</a> explains which settings the tool manages directly and which need scripts. Explicit absence is a desired state, just like presence.</p>
+    <div class="metrics">${metrics}</div>
+    <p class="note caveat">Line counts include Ansible task names and skip comments. Command counts include read-only Ansible probes and omit pyinfra facts. <a href="#configs">Read the configs and edits side by side</a>.</p>
   </div></section>`;
 }
 
@@ -250,7 +294,7 @@ function casesView() {
     const ls = TOOLS.map(t => st(c, t) ? `<span class="c-${t}">${NAME[t]} ${st(c, t).v1.lines_total}</span>` : '').filter(Boolean).join(' · ');
     return `<a class="card" href="#case-${esc(c.id)}"><h3>${esc(c.title || c.id)}</h3><p>${esc(c.summary || '')}</p>${ls ? `<p>${ls} lines</p>` : ''}<div class="tags">${(c.tags || []).map(x => `<span>${esc(x)}</span>`).join('')}</div></a>`;
   }).join('');
-  return `<section class="band"><div class="wrap"><h1>Cases</h1><p class="lead" style="margin:12px 0 22px">Each case is a v1 config, an edit to v2 that always removes something, and hand edits on the host to see whether the tool notices and repairs them. The same <code>verify.sh</code> checks every tool's result.</p><div class="cards">${cards}</div></div></section>`;
+  return `<section class="band"><div class="wrap"><h1>Cases</h1><p class="lead" style="margin:12px 0 22px">We deploy v1, edit the host by hand, repair it and apply a revised config. The removal tag marks edits that drop a managed resource. The shorter fleet case runs only the first deploy and a repeat.</p><div class="cards">${cards}</div></div></section>`;
 }
 
 function codeBlock(text) { return `<pre>${esc(text)}</pre>`; }
@@ -379,22 +423,22 @@ function caseView(id) {
     const vals = Object.fromEntries(TOOLS.map(t => [t, med(c.id, t, s)]));
     if (TOOLS.every(t => vals[t] == null)) return '';
     const spread = TOOLS.map(t => { const r = res(c.id, t); const v = r && r.steps[s]; return v && v.n > 1 ? `${NAME[t]} ${secs(v.min)}–${secs(v.max)}` : ''; }).filter(Boolean).join(' · ');
-    const ex = TOOLS.map(t => { const r = res(c.id, t); const v = r && r.steps[s]; return v && v.excluded ? `${NAME[t]} ${v.excluded}` : ''; }).filter(Boolean).join(', ');
-    return `<div class="step"><h3>${esc(STEP[s][0])}</h3><p>${esc(STEP[s][1])}${c.fleet ? ` · all ${c.fleet.v1.length} hosts in one command` : ''}${spread ? ` · range ${esc(spread)}` : ''}${ex ? ` · left out (wrong result): ${esc(ex)}` : ''}</p>${bars(vals, secs)}</div>`;
+    const ex = TOOLS.map(t => { const r = res(c.id, t); const v = r && r.steps[s]; return v && v.n < v.attempts ? `${NAME[t]} ${v.attempts - v.n}` : ''; }).filter(Boolean).join(', ');
+    return `<div class="step"><h3>${esc(STEP[s][0])}</h3><p>${esc(STEP[s][1])}${c.fleet ? ` · all ${c.fleet.v1.length} hosts in one command` : ''}${spread ? ` · range ${esc(spread)}` : ''}${ex ? ` · excluded attempts: ${esc(ex)}` : ''}</p>${bars(vals, secs)}</div>`;
   }).join('');
 
-  const propsRows = Object.keys(PROP).filter(p => TOOLS.some(t => res(c.id, t) && res(c.id, t).props[p] != null))
-    .map(p => `<tr><td>${esc(PROP[p])}</td>${TOOLS.map(t => `<td>${yn(res(c.id, t) ? res(c.id, t).props[p] : null)}</td>`).join('')}</tr>`).join('');
+  const outcomes = [checks([c], VERIFIED, 'Verified'), checks([c], REPEATS, 'Zero changes'),
+    checks([c], PREVIEWS, 'Dry runs')].join('');
   const statRows = impl && !c.fleet_of ? [
     ['Lines (code + templates)', t => st(c, t).v1.lines_total],
     ['  code', t => st(c, t).v1.lines.code],
     ['  templates', t => st(c, t).v1.lines.template],
-    ['Static files copied as is', t => st(c, t).v1.lines.asset],
+    ['Lines in static files', t => st(c, t).v1.lines.asset],
     ['Characters (no whitespace)', t => st(c, t).v1.chars],
     ['Resources / tasks / operations', t => st(c, t).v1.units],
     ['Shell escape hatches', t => st(c, t).v1.escapes],
     ['Lines changed for v2', t => st(c, t).v2_diff_lines],
-    ['Removal steps added for v2', t => st(c, t).removal_steps_added],
+    ['Explicit removal steps added', t => st(c, t).removal_steps_added],
   ].map(([l, f]) => `<tr><td>${esc(l)}</td>${TOOLS.map(t => `<td class="n">${c.tools[t] ? num(f(t)) : '–'}</td>`).join('')}</tr>`).join('') : '';
 
   const failures = TOOLS.map(t => { const r = res(c.id, t); return r && (r.verify_failures.length || r.errors) ? `<li class="c-${t}"><strong>${NAME[t]}</strong>: ${r.verify_failures.map(esc).join('; ')} ${r.errors ? esc(r.errors + ' scenario error(s)') : ''}</li>` : ''; }).join('');
@@ -402,11 +446,11 @@ function caseView(id) {
   const notes = TOOLS.filter(t => c.tools[t] && (c.tools[t].notes || c.tools[t].judge)).map(t => {
     const n = c.tools[t].notes || {}, j = c.tools[t].judge;
     return `<div><h3 class="c-${t}">${NAME[t]}</h3>
-      ${j ? `<p style="margin:8px 0"><strong>AI assessment of declarativeness · ${esc(j.score)}/5.</strong> ${esc(j.rationale)}</p>` : ''}
+      ${j ? `<p style="margin:8px 0">${esc(j.rationale)}</p>` : ''}
       ${(n.gaps || []).length ? `<p class="note" style="margin-top:8px">Missing building blocks</p><ul class="plain">${n.gaps.map(g => `<li><strong>${esc(g.missing)}</strong> — ${esc(g.workaround)}</li>`).join('')}</ul>` : ''}
       ${(n.limitations || []).length ? `<p class="note" style="margin-top:8px">Limitations</p><ul class="plain">${n.limitations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      ${n.notes ? `<details class="inline"><summary>Implementer's notes, written before the fairness review${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</summary><p style="font-size:14px;white-space:pre-line">${esc(n.notes)}</p></details>` : ''}
-      ${(n.review || []).length ? `<p class="note" style="margin-top:8px">Fairness review (changes listed here are in the code shown)</p><ul class="plain">${n.review.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${n.notes ? `<details class="inline"><summary>Implementation notes${n.attempts != null ? ` · ${esc(n.attempts)} attempts to a passing scenario` : ''}</summary><p style="font-size:14px;white-space:pre-line">${esc(n.notes)}</p></details>` : ''}
+      ${(n.review || []).length ? `<details class="inline"><summary>Review notes</summary><ul class="plain">${n.review.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
     </div>`;
   }).join('');
 
@@ -423,13 +467,14 @@ function caseView(id) {
   <section class="band"><div class="wrap two">
     <div><h2>Time per step</h2><div class="legend" style="margin:10px 0 16px">${TOOLS.map(t => `<span class="c-${t}">${NAME[t]}</span>`).join('')}</div><div class="steps">${steps || '<p class="note">No timings in this run.</p>'}</div></div>
     <div>
-      <h2>What held</h2>
-      <div class="scroll" style="margin-top:14px"><table><thead><tr><th></th>${TOOLS.map(t => `<th class="c-${t}">${NAME[t]}</th>`).join('')}</tr></thead><tbody>${propsRows || '<tr><td colspan="${TOOLS.length + 1}" class="note">No results in this run.</td></tr>'}</tbody></table></div>
+      <h2>Outcomes</h2>
+      <p class="meta">Each row counts successes out of attempts. An interrupted preview can still show a diff. Comparing change counts requires two completed previews.</p>
+      <div class="outcomes">${outcomes || '<p class="note">No results in this run.</p>'}</div>
       ${failures ? `<p class="note" style="margin-top:12px">Checks that failed</p><ul class="plain">${failures}</ul>` : ''}
       ${statRows ? `<h2 style="margin-top:28px">The code</h2><div class="scroll" style="margin-top:14px"><table><thead><tr><th></th>${TOOLS.map(t => `<th class="n c-${t}">${NAME[t]}</th>`).join('')}</tr></thead><tbody>${statRows}</tbody></table></div>` : ''}
     </div>
   </div></section>
-  ${notes ? `<section class="band"><div class="wrap"><h2>Notes</h2><div class="two" style="margin-top:16px">${notes}</div></div></section>` : ''}
+  ${notes ? `<section class="band"><div class="wrap"><h2>How the configs express state</h2><p class="lead">AI review of the code below. Explicit absence and automatic cleanup both express the intended state.</p><div class="reviews">${notes}</div></div></section>` : ''}
   ${c.fleet_of ? '' : codeSection(c, currentLink)}
   <section class="band"><div class="wrap">
     <details open><summary>Specification</summary>${md(c.spec)}</details>
@@ -438,17 +483,14 @@ function caseView(id) {
   </div></section>`;
 }
 
-// What the version tables show of tend: label, how to read it from a case, its
-// format, and whether more is better.
+// Comparison of tend releases, with each release's own configs.
 const VSTATS = [
   ['lines', 'Lines of configuration', c => sv(c, 'tend', 'lines'), num],
   ['units', 'Steps to read', c => sv(c, 'tend', 'units'), num],
   ['v2_diff', 'Lines changed for the edit', c => sv(c, 'tend', 'v2_diff'), num],
   ['escapes', 'Shell escape hatches', c => sv(c, 'tend', 'escapes'), num],
-  ['judge', 'Declarative, AI assessment (1–5, mean)', c => c.tools.tend && c.tools.tend.judge ? c.tools.tend.judge.score : null, x => x.toFixed(1), true],
-  ['pass', 'Checks passed', c => (propScore(c.id, 'tend') || {}).pass, num, true],
   ...Object.keys(STEP).map(s => [s, STEP[s][0], c => med(c.id, 'tend', s), secs]),
-].map(([key, label, get, fmt, more]) => ({key, label, get, fmt, more: !!more, time: key in STEP, mean: key === 'judge'}));
+].map(([key, label, get, fmt]) => ({key, label, get, fmt, time: key in STEP}));
 
 // tend's numbers in one run: {key: {case id: value}}, with the fleet case apart.
 const versionStats = r => withRun(r, null, () => {
@@ -464,7 +506,7 @@ const versionStats = r => withRun(r, null, () => {
 // One metric in several runs, summed over the cases every one of them has.
 function across(cols, m, part = 'single') {
   const ids = Object.keys(cols[0][part][m.key]).filter(id => cols.every(x => x[part][m.key][id] != null));
-  return {n: ids.length, v: cols.map(x => ids.length ? ids.reduce((a, id) => a + x[part][m.key][id], 0) / (m.mean ? ids.length : 1) : null)};
+  return {n: ids.length, v: cols.map(x => ids.length ? ids.reduce((a, id) => a + x[part][m.key][id], 0) : null)};
 }
 
 function acrossVersions() {
@@ -473,7 +515,7 @@ function acrossVersions() {
     const x = across(cols, m);
     return `<tr><td>${esc(m.label)} <span class="note">· ${x.n} cases</span></td>${x.v.map(v => `<td class="n">${v == null ? '–' : esc(m.fmt(v))}</td>`).join('')}</tr>`;
   };
-  return `<h2 style="margin-top:32px">tend across versions</h2><p class="lead" style="margin:8px 0 14px">tend alone, each version with the configs written for it. Times are sums of per-case medians over the cases where every version gave a correct result.</p>
+  return `<h2 style="margin-top:32px">tend across versions</h2><p class="lead" style="margin:8px 0 14px">tend alone, each version with the configs written for it. Times are sums of per-case medians over the cases with eligible times in every version.</p>
   <div class="scroll"><table><thead><tr><th></th>${D.runs.map(r => `<th class="n">${esc(optionName(r))}</th>`).join('')}</tr></thead><tbody>${VSTATS.map(row).join('')}</tbody></table></div>`;
 }
 
@@ -487,9 +529,8 @@ function change(m, a, b) {
   if (m.fmt(a) === m.fmt(b)) return '<span class="note">same</span>';
   if (m.time && isNoise(pct)) return `<span class="note">${Math.round(100 * pct) ? `${signed(Math.round(100 * pct))}%` : 'same'}</span>`;
   const text = m.time ? `${signed(Math.round(100 * pct))}%`
-    : m.mean ? signed(b - a, x => x.toFixed(1))
     : signed(b - a) + (pct == null ? '' : ` (${signed(Math.round(100 * pct))}%)`);
-  return `<span class="${b > a === m.more ? 'yes' : 'no'}">${text}</span>`;
+  return `<span class="${b < a ? 'yes' : 'no'}">${text}</span>`;
 }
 
 // One case, before and after. A time counts as changed only when the
@@ -498,12 +539,12 @@ function caseChange(m, id, A, B) {
   const part = A.single[m.key] && id in A.single[m.key] || B.single[m.key] && id in B.single[m.key] ? 'single' : 'fleet';
   const val = X => ((X[part] || {})[m.key] || {})[id];
   const a = val(A), b = val(B), sa = A.step[id] && A.step[id][m.key], sb = B.step[id] && B.step[id][m.key];
-  const show = (v, s) => v != null ? esc(m.fmt(v)) : s && s.excluded ? 'wrong' : '–';
+  const show = (v, s) => v != null ? esc(m.fmt(v)) : s && s.attempts ? 'excluded' : '–';
   const ta = show(a, sa), tb = show(b, sb);
   if (ta === tb) return `<td class="n"><span class="note">${ta}</span></td>`;
   let cls = 'note';
-  if (a == null || b == null) cls = tb === 'wrong' ? 'no' : ta === 'wrong' ? 'yes' : 'note';
-  else if (!m.time || sa.max < sb.min || sb.max < sa.min) cls = b > a === m.more ? 'yes' : 'no';
+  if (a == null || b == null) cls = tb === 'excluded' ? 'no' : ta === 'excluded' ? 'yes' : 'note';
+  else if (!m.time || sa.max < sb.min || sb.max < sa.min) cls = b < a ? 'yes' : 'no';
   return `<td class="n"><span class="note">${ta} →</span> <span class="${cls}">${tb}</span></td>`;
 }
 
@@ -515,7 +556,8 @@ function compareView() {
   const tot = key => across([A, B], M[key]).v;
   const fewer = (key, what) => { const [a, b] = tot(key); return a == null || a === b ? '' : `${Math.abs(b - a)} ${b < a ? 'fewer' : 'more'} ${what}`; };
   const [fa, fb] = tot('apply_v1');
-  const speed = !fa || !fb ? '' : isNoise(fb / fa - 1) ? 'first deploys take about as long' : `first deploys take ${Math.round(100 * Math.abs(fb / fa - 1))}% ${fb < fa ? 'less' : 'more'} time`;
+  const different = !!ra.separate_preview !== !!rb.separate_preview;
+  const speed = different || !fa || !fb ? '' : isNoise(fb / fa - 1) ? 'first deploys take about as long' : `first deploys take ${Math.round(100 * Math.abs(fb / fa - 1))}% ${fb < fa ? 'less' : 'more'} time`;
   const said = [fewer('escapes', 'shell escape hatches'), fewer('lines', 'lines of configuration'), speed].filter(Boolean).join(', ');
   const row = (m, part, label) => {
     const x = across([A, B], m, part);
@@ -523,23 +565,23 @@ function compareView() {
   };
   const fleetCase = D.cases.find(c => c.fleet_of), cases = single().length;
   const head = `<thead><tr><th></th><th class="n">${esc(shortName(ra, rb))}</th><th class="n">${esc(shortName(rb, ra))}</th><th class="n">Change</th></tr></thead>`;
-  const per = ['lines', 'escapes', 'judge', 'pass', 'apply_v1', 'noop_v1', 'apply_v2'].map(k => M[k]);
-  const short = {lines: 'Lines', escapes: 'Escape hatches', judge: 'Judged', pass: 'Checks', apply_v1: 'First deploy', noop_v1: 'No-op', apply_v2: 'Edit (v2)'};
-  const fmtCase = m => m.key === 'judge' ? {...m, fmt: num} : m;
+  const per = ['lines', 'escapes', 'apply_v1', 'noop_v1', 'apply_v2'].map(k => M[k]);
+  const short = {lines: 'Lines', escapes: 'Escape hatches', apply_v1: 'First deploy', noop_v1: 'Repeat', apply_v2: 'Edit (v2)'};
   return `<section class="band"><div class="wrap">
     <h1>tend ${esc(shortName(ra, rb))} → ${esc(shortName(rb, ra))}</h1>
+    ${different ? '<p class="notyet">The edits and first deploy setup changed between these runs. Differences cannot be attributed to the tool version alone.</p>' : ''}
     ${said ? `<p class="sub" style="margin-top:14px">${esc(said[0].toUpperCase() + said.slice(1))}.</p>` : ''}
     <p class="lead" style="margin-top:12px">Choose two versions above to compare each with its own configs. The other pages show both alongside Ansible and pyinfra.</p>
   </div></section>
   <section class="band"><div class="wrap two">
     <div><h2>The configs</h2><div class="scroll" style="margin-top:14px"><table>${head}<tbody>${VSTATS.filter(m => !m.time).map(m => row(m, 'single')).join('')}</tbody></table></div></div>
     <div><h2>The times</h2><div class="scroll" style="margin-top:14px"><table>${head}<tbody>${VSTATS.filter(m => m.time).map(m => row(m, 'single')).join('')}${fleetCase ? row(M.apply_v1, 'fleet', fleetCase.title) : ''}</tbody></table></div>
-    <p class="note" style="margin-top:10px">Sums of per-case medians, over the cases where both versions gave a correct result. The same tool's totals differ by up to 9% from one run to the next, so a change under 10% is grey: it may be noise.</p></div>
+    <p class="note" style="margin-top:10px">Sums of per-case medians, over the cases with eligible times in both versions. Changes below 10% are grey. Even larger differences can be noise.</p></div>
   </div></section>
   <section class="band"><div class="wrap">
     <h2>Every case</h2>
-    <p class="lead" style="margin:8px 0 16px">Green is better, red is worse. A time is coloured only when the two versions' repetitions do not overlap; with ${esc(Math.min(ra.reps, rb.reps))} repetitions that is a hint, not proof. “Wrong” is a step that never gave a correct result.</p>
-    <div class="scroll"><table class="matrix"><thead><tr><th>Case</th>${per.map(m => `<th class="n">${short[m.key]}</th>`).join('')}</tr></thead><tbody>${D.cases.map(c => `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${per.map(m => caseChange(fmtCase(m), c.id, A, B)).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="lead" style="margin:8px 0 16px">Green indicates a decrease, red an increase. A time is coloured only when the two versions' repetitions do not overlap. With ${esc(Math.min(ra.reps, rb.reps))} repetitions these differences can still be noise. “Excluded” means no attempt met the timing criteria.</p>
+    <div class="scroll"><table class="matrix"><thead><tr><th>Case</th>${per.map(m => `<th class="n">${short[m.key]}</th>`).join('')}</tr></thead><tbody>${D.cases.map(c => `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${per.map(m => caseChange(m, c.id, A, B)).join('')}</tr>`).join('')}</tbody></table></div>
   </div></section>`;
 }
 
@@ -551,11 +593,11 @@ function runsView() {
   const rows = D.runs.slice().reverse().map(r => {
     const x = tot(r);
     const v = t => r.tools && r.tools[t] ? r.tools[t].version : '–';
-    return `<tr><td><a href="?run=${encodeURIComponent(r.id)}#overview">${esc(r.id)}</a></td><td>${esc(r.label || '')}${r.reused ? ` <span class="note">${esc(r.reused.tools.map(t => NAME[t]).join(', '))} from ${esc(r.reused.runs.join(', '))}</span>` : ''}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.sum[t])}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.sum[t])}</td>`).join('')}</tr>`;
+    return `<tr><td><a href="?run=${encodeURIComponent(r.id)}#overview">${esc(r.id)}</a></td><td>${esc(r.label || '')}${r.reused ? ` <span class="note">${esc(r.reused.tools.map(t => NAME[t]).join(', '))} from ${esc(r.reused.runs.join(', '))}</span>` : ''}</td><td><code>${esc((r.bench_commit || '').slice(0, 7))}${r.bench_dirty ? '+' : ''}</code></td><td>${esc(v('tend'))}</td><td>${esc(v('ansible'))}</td><td>${esc(v('pyinfra'))}</td><td class="n">${esc(r.reps)}</td>${TOOLS.map(t => `<td class="n">${secs(x.f.n ? x.f.sum[t] : null)}</td>`).join('')}${TOOLS.map(t => `<td class="n">${secs(x.n.n ? x.n.sum[t] : null)}</td>`).join('')}</tr>`;
   }).join('');
   const trend = D.runs.length > 2 ? acrossVersions()
     : D.runs.length > 1 ? '<p style="margin-top:20px"><a href="#compare">Compare the two tend versions</a></p>' : '';
-  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">The Bench column identifies the commit that supplied the cases and implementations. Select a run to see its measurements. The Configs page flags any newer files.</p>
+  return `<section class="band"><div class="wrap"><h1>Runs</h1><p class="lead" style="margin:12px 0 20px">The Bench column identifies the commit that supplied the cases and implementations. Times here sum the medians of full cases with eligible timings for every tool. Select a run to see individual cases and the method used for first deploys.</p>
   <div class="scroll"><table><thead><tr><th>Run</th><th>Label</th><th title="commit of this repository: cases and implementations">Bench</th><th>tend</th><th>Ansible</th><th>pyinfra</th><th class="n">Reps</th>${TOOLS.map(t => `<th class="n c-${t}">First deploy ${NAME[t]}</th>`).join('')}${TOOLS.map(t => `<th class="n c-${t}">No-op ${NAME[t]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${trend}</div></section>`;
 }
 
@@ -667,6 +709,17 @@ function keepRun() {
   history.replaceState(null, '', url);
 }
 
+$('#app').addEventListener('change', e => {
+  const {id, value} = e.target;
+  if (id === 'scope') {
+    ui.scope = value;
+    if (['keep', 'remove'].includes(value)) ui.step = 'apply_v2';
+  } else if (id === 'step') ui.step = value;
+  else if (id === 'aggregate') ui.total = value === 'sum';
+  else return;
+  $('#timings').innerHTML = timings(measured());
+  document.getElementById(id)?.focus({preventScroll: true});
+});
 $('#app').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]');
   if (b) {

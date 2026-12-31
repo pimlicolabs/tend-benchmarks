@@ -15,28 +15,57 @@ import subprocess
 import sys
 import tempfile
 
-from . import static
+from . import scenario, static
 from .paths import CASES, RESULTS, ROOT, config
 from .tools import TOOL_NAMES
 
 SRC = os.path.join(ROOT, "web", "src")
 DIST = os.path.join(ROOT, "web", "dist")
 STEPS = ["check_fresh", "apply_v1", "noop_v1", "check_clean", "drift_check", "drift_fix", "apply_v2", "noop_v2"]
-PROPS = ["apply_v1", "idempotent_v1", "check_fresh", "clean_check_empty", "drift_detected", "drift_fixed",
-         "apply_v2", "idempotent_v2"]
+VERIFIED = {"apply_v1", "drift_fix", "apply_v2"}
+EMPTY = {"noop_v1", "noop_v2", "check_clean"}
 
 
 def _counts(st):
-    """Whether a step's time counts: an apply must have produced a verified
-    state, a no-op must have changed nothing. Otherwise it timed something
-    other than what the step means."""
+    """Times for verified applies, empty repeats and completed previews."""
     if not st.get("ok"):
         return False
-    if "verify" in st and not st["verify"].get("ok"):
-        return False
-    if st["name"].startswith("noop") and st.get("changes") != 0:
-        return False
+    if st["name"] in VERIFIED:
+        return st.get("verify", {}).get("ok", False)
+    if st["name"] in EMPTY:
+        return st.get("changes") == 0
     return True
+
+
+def _summarize(scenarios):
+    """Count attempts, never average unlike properties. Use raw steps so old
+    runs also distinguish an interrupted preview from a completed one."""
+    steps = {}
+    for name in STEPS:
+        attempts = [st for sc in scenarios for st in sc["steps"] if st["name"] == name]
+        if not attempts:
+            continue
+        seconds = [st["seconds"] for st in attempts if _counts(st)]
+        steps[name] = {
+            **(_agg(seconds) or {"median": None, "n": 0}),
+            "attempts": len(attempts),
+            "stopped": sum(not st["ok"] for st in attempts),
+        }
+
+    # Only compare a tool's counts against its own baseline in the same
+    # repetition. A partial plan can show a diff before the command fails.
+    signals = []
+    for sc in scenarios:
+        by_name = {st["name"]: st for st in sc["steps"]}
+        signal = scenario.drift_signal(by_name.get("check_clean"), by_name.get("drift_check"))
+        if by_name.get("drift", {}).get("visible") and signal is not None:
+            signals.append(signal)
+    if signals:
+        steps["more_changes"] = {"n": sum(signals), "attempts": len(signals), "stopped": 0}
+    fails = sorted({f for sc in scenarios for st in sc["steps"]
+                    for f in st.get("verify", {}).get("failures", [])})
+    return {"reps": len(scenarios), "steps": steps, "verify_failures": fails[:20],
+            "errors": sum(1 for sc in scenarios if sc.get("error"))}
 
 
 def _read(p, default=None):
@@ -181,7 +210,20 @@ def _measurements(release):
     def key(r):
         return tuple(map(int, r["tend_name"][1:].split("."))), r["id"]
 
-    return [max(tagged, key=key)]
+    selected = max(tagged, key=key)
+    _check_coverage(selected)
+    return [selected]
+
+
+def _check_coverage(r):
+    """A smoke test can finish all its jobs without covering the suite."""
+    tree = _git("ls-tree", "-r", "--name-only", r["bench_commit"], "--", "cases")
+    cases = set(re.findall(r"^cases/([^/]+)/case\.json$", tree or "", re.M))
+    required = {(case, tool, rep) for case in cases for tool in TOOL_NAMES
+                for rep in range(1, r["reps"] + 1)}
+    observed = [(s["case"], s["tool"], s["rep"]) for s in r["scenarios"] if "error" not in s]
+    if not required or len(observed) != len(required) or set(observed) != required:
+        raise ValueError(f"cannot publish a partial suite: {r['id']}")
 
 
 def _runs(release):
@@ -191,34 +233,7 @@ def _runs(release):
         per = {}
         for s in r.get("scenarios", []):
             per.setdefault(s["case"], {}).setdefault(s["tool"], []).append(s)
-        cases = {}
-        for case, by_tool in per.items():
-            cases[case] = {}
-            for tool, scen in by_tool.items():
-                steps = {}
-                for name in STEPS:
-                    all_ = [st for sc in scen for st in sc.get("steps", []) if st["name"] == name]
-                    secs = [st["seconds"] for st in all_ if _counts(st)]
-                    if secs:
-                        steps[name] = _agg(secs) | {"excluded": len(all_) - len(secs)}
-                    elif all_:
-                        steps[name] = {"median": None, "n": 0, "excluded": len(all_)}
-                props = {}
-                for p in PROPS:
-                    vals = [sc.get("summary", {}).get(p) for sc in scen if p in sc.get("summary", {})]
-                    if vals:
-                        props[p] = round(sum(bool(v) for v in vals) / len(vals), 2)
-                fails = sorted({f for sc in scen for st in sc.get("steps", [])
-                                for f in st.get("verify", {}).get("failures", [])})
-                errors = sum(1 for sc in scen if sc.get("error"))
-                changes = {}
-                for name in STEPS:
-                    ch = [st.get("changes") for sc in scen for st in sc.get("steps", [])
-                          if st["name"] == name and st.get("changes") is not None]
-                    if ch:
-                        changes[name] = statistics.median(ch)
-                cases[case][tool] = {"reps": len(scen), "steps": steps, "props": props,
-                                     "changes": changes, "verify_failures": fails[:20], "errors": errors}
+        cases = {case: {t: _summarize(sc) for t, sc in by_tool.items()} for case, by_tool in per.items()}
         stat = {c: {t: {"lines": m["v1"]["lines_total"], "units": m["v1"]["units"],
                         "escapes": m["v1"]["escapes"], "v2_diff": m["v2_diff_lines"],
                         "removals": m.get("removal_steps_added")}
@@ -226,7 +241,7 @@ def _runs(release):
                 for c, tools in (r.get("static") or {}).items()}
         # Keep machine addresses and installation logs out of the public data.
         runs.append({k: r.get(k) for k in ("id", "label", "tend_name", "bench_commit", "bench_dirty", "reps",
-                                            "reused", "completed", "expected")}
+                                            "separate_preview", "reused", "completed", "expected")}
                     | {"cases": cases, "static": stat, "lanes": len(r["lanes"]),
                        "environment": {k: r["environment"][k] for k in ("target_size", "region", "image")},
                        "tools": {t: {"version": info["version"]} for t, info in r["tools"].items()}})
@@ -249,7 +264,7 @@ def build(release=False):
         snapshots["current"] = _cases(static.collect(), CASES, _json(os.path.join(ROOT, "notes.json"), {}),
                                       _json(os.path.join(ROOT, "judgements.json"), {}))
     elif dirty_cases or _git("rev-parse", "HEAD:cases") != _git("rev-parse", f"{runs[-1]['bench_commit']}:cases"):
-        # Only Configs uses this snapshot. Notes and scores belong to the measured files.
+        # Only Configs uses this snapshot. Review notes belong to the measured files.
         snapshots["current"] = _cases(static.collect(), CASES, {}, {})
         print("note: cases/ has changed since the newest run; the Configs page shows it as it is now, "
               "the other pages each run's own cases", file=sys.stderr)

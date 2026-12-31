@@ -1,11 +1,10 @@
 # tend benchmarks
 
-How [tend](https://github.com/pimlicolabs/tendctl) compares with Ansible and
-pyinfra on the tasks people most often automate on an Ubuntu server: the same
-fourteen use cases, thirteen on one host and one on a fleet of three, written
-in each tool, applied to fresh DigitalOcean droplets and checked by the same
-tool-agnostic scripts. Built to be re-run: point it at a new tend version and
-compare the runs.
+We compare [tend](https://github.com/pimlicolabs/tendctl), Ansible and
+pyinfra on Ubuntu 24.04. Thirteen configurations run on one host and one
+runs across three hosts with different roles. A fifteenth case deploys the
+same accounts to three hosts. Each tool gets the same requirements, fresh
+DigitalOcean droplets and the same independent verification script.
 
 Needs `doctl` (authenticated), `uv`, `rsync`, `ssh` and Python 3.11+ on the
 machine that starts the run, and a clone of tend at the path in `bench.json`
@@ -21,7 +20,7 @@ python3 -m http.server -d web/dist 8000
 
 The [public benchmarks](https://tendctl.dev/benchmarks/) show the newest
 tend release we have measured. Each case includes the files, notes and
-scores for that run. If the configs have since changed, Configs marks the
+measurements for that run. If the configs have since changed, Configs marks the
 new files as unmeasured.
 
 To benchmark another tend version, run
@@ -32,15 +31,15 @@ lets you select two to compare. Keep the implementations, droplet sizes
 and other tools' versions fixed to isolate the effect of a tend change.
 
 If only tend and its implementations changed, add `--reuse <run>`: it runs
-tend alone, in about 20 minutes instead of 90, and takes Ansible's and
+tend alone and takes Ansible's and
 pyinfra's scenarios from that run. It refuses when their implementations,
-the specs, the scripts, the steps, the versions or the Ubuntu image differ.
+the specs, the scripts, the steps, preview isolation, the versions or the Ubuntu image differ.
 The site says when they were measured. The tools were then not timed on the
 same day: four days apart, Ansible's and pyinfra's own totals differed by up
 to 9%, so do not read more into a smaller difference.
 
-When a tend release adds a resource that replaces a workaround here (the
-gaps on the overview page list them), update the tend implementation in a
+When a tend release adds a resource that replaces a workaround here (see
+the individual case notes), update the tend implementation in a
 commit of its own and re-run. Each run records the commit of this repository
 it ran from, shown on the Runs page, so runs before and after the change
 are not mistaken for the same comparison.
@@ -55,19 +54,28 @@ run. The local build includes all runs in `results/`.
 
 ## What is measured
 
-Every case has a **v1** config, a **v2** (v1 edited later, always removing
-something v1 created) and a **drift** (hand edits on the host). For every
-case, tool and repetition, on a freshly rebuilt droplet, the harness runs:
+The fourteen full cases each have an initial config (v1), hand edits on the
+host (drift) and a revised config (v2). Seven revisions add or change things
+without dropping a managed resource. They include a package addition, a
+Docker image upgrade, a new database and kernel tuning. Seven revisions
+also remove something, from one firewall rule to a whole service. A change
+to the contents of a checkout counts as a revision, because the checkout
+itself remains managed. `CASES.md` lists the workloads.
+
+In a full run, every tool runs every case three times. Each fresh preview
+uses a separate, freshly prepared target or fleet. The first deploy starts
+on another clean installation, even if the preview failed. All later steps
+in that repetition use the deployment hosts.
 
 | step | what it does | what it shows |
 |---|---|---|
 | Preview on a fresh host | dry run of v1 (`tend plan`, `ansible-playbook --check`, `pyinfra --dry`) | can the tool show a first deploy before making it |
-| First deploy | apply v1, then `verify.sh v1` | time and correctness of a cold apply |
+| First deploy | apply v1, then `verify.sh v1` | whether the host meets the spec on first deploy |
 | No-op apply | apply v1 again | idempotency (nothing may change) and the cost of a run with nothing to do |
 | Clean check | dry run of v1 on the converged host | the baseline for the drift check: it should report nothing |
-| Drift check | `drift.sh` edits the host by hand (and `verify.sh v1` must then fail), then a dry run | does the tool see changes made outside it: it must report more than the clean check did |
+| Drift check | `drift.sh` edits the host by hand (and `verify.sh v1` must then fail), then a dry run | whether the completed plan reports more changes than on the clean host |
 | Drift repair | apply v1, then `verify.sh v1` | does applying undo them |
-| Change | apply v2, then `verify.sh v2` | the cost of an edit, and whether removals happen |
+| Change | apply v2, then `verify.sh v2` | time to apply an edit and whether the result meets the revised spec |
 | No-op after the change | apply v2 again | idempotency of the edited config |
 
 Most cases are one piece of a server. Two look at how a config is organised:
@@ -85,10 +93,8 @@ Most cases are one piece of a server. Two look at how a config is organised:
   as one command of the tool for the three hosts, and `verify.sh` runs on
   every host.
 
-Plus **`fleet`**, which has no implementations of its own: `users-ssh` v1 on
-three fresh hosts at once, then a no-op. (Accounts and keys are what most
-people push to every host. It was `baseline` at first, but tend's `baseline`
-v1 failed its check then, so the fleet times would all have been left out.)
+The shorter **`fleet`** case runs only the first deploy and repeat of
+`users-ssh` v1 on three fresh hosts. It reuses that case's implementations.
 
 In both, every tool gets the three hosts in one command and works on them side
 by side. In `fleet` the harness lists them: for Ansible and pyinfra on the
@@ -96,12 +102,42 @@ command line, for tend in a fleet file that it writes, with the same config
 directory for each host. In `fleet-roles` each implementation reads the same
 `hosts.json` in its tool's own way.
 
-Each run records, per step: wall time, exit status, the number of changes the
-tool reported, and the verify result; per scenario, the CPU steal time on the
-controller and targets. The web app shows medians across repetitions with
-their range. A time counts only when the step did what it means: an apply
-whose result fails `verify.sh`, or a no-op that changed something, is left out
-of the medians (and the number left out is shown).
+### Reading the results
+
+- **Verified applies.** A first deploy, repair or config edit counts when
+  the command succeeds and `verify.sh` passes on every target. The fractions
+  count attempts, including repetitions. With three repetitions there are
+  45 first deploys, 42 repairs and 42 edits per tool. The harness stops
+  after an unverified apply. Skipped steps have no result.
+- **Repeat applies.** We count completed runs that report zero changes.
+  These are the tools' own reports. They can miss unreported writes.
+- **Previews.** We count completed fresh and post-drift previews, and empty
+  clean previews. We also count how often the reported changes increased
+  after drift, only for pairs with both counts available and drift verified
+  on the host. A command can show a partial diff before it stops. A higher
+  count alone cannot tell us which edits a plan caught.
+
+### Reading the timings
+
+Only the tool command is timed. Host setup, verification and deliberate
+drift are outside that interval. Applies must pass verification. Repeat
+applies and clean previews must report zero changes. Other previews must
+finish. Each row shows the median and range of eligible times for one case.
+The overview includes a case in a step's summary only if every tool has
+eligible timings for all repetitions of that step.
+
+The default is the median of case medians for twelve single-host workloads.
+The 100-file test and both three-host tests have separate views. Select
+all cases to include them, or compare edits with and without removal.
+These groups contain different workloads, so their difference cannot
+isolate the cost of deleting a resource. The optional sum of case medians
+is sensitive to individual slow cases. The run history uses sums of
+available medians for shared cases.
+
+Each run records command times, exit status, reported changes, verification
+and CPU steal on the controller and targets. A dash means no observation.
+
+### Reading the configs
 
 Static metrics, from the implementation files (`./bench static`):
 
@@ -120,12 +156,9 @@ Static metrics, from the implementation files (`./bench static`):
 - **Edit size**: lines added plus removed from v1 to v2.
 - **Explicit removal steps** in v2: `state: absent` tasks, `present=False`
   operations, tend `removed` blocks with `on_remove = "delete"`, and shell
-  commands that remove something, in any tool. tend's resources remove what
-  leaves the config, so they need none.
-- **Declarative score** (1–5): a judgement of how much each implementation
-  states the end state rather than the steps to it, made by one reviewer model
-  with one rubric for every case and tool (below, and in `JUDGING.md`).
-  It is a judgement, not a measurement.
+  commands that remove something. Explicit absence is a desired state.
+  This count describes the edit. We discuss how each config works in the
+  individual case reviews.
 
 ## Fairness
 
@@ -167,11 +200,11 @@ Static metrics, from the implementation files (`./bench static`):
 - **Noise.** One region, one droplet size, shared-CPU droplets, three
   repetitions: differences under roughly 15–20% are within the noise. Compare
   medians, and compare runs made with the same `bench.json`.
-- **Times include overhead.** Ansible gathers facts where a playbook uses
-  them, and pyinfra collects facts. On the first run against a host, tend
-  uploads its agent and any provider the config uses. It caches them by
-  checksum. In single-host cases the upload falls in the preview step.
-  In `fleet` the first deploy includes it because there is no preview.
+- **Times include overhead.** Each command pays for startup and the facts
+  it gathers. A fresh preview and a first deploy each include tend's
+  initial agent and provider uploads. Later steps may reuse target caches.
+  The controller stays up across cases. Earlier runs that used a preview on
+  the deployment host are labelled in the viewer.
 - **Providers.** The Docker and PostgreSQL configs pin released providers so
   you can run them directly. For the benchmark, the harness builds both from
   the same commit as tend and supplies them with `--provider`. The timings
@@ -184,16 +217,13 @@ Static metrics, from the implementation files (`./bench static`):
 - **Same-datacentre controller.** Round trips under a millisecond understate
   what Ansible's and pyinfra's per-task round trips, and tend's agent upload,
   cost from a laptop or a CI runner elsewhere.
-- **Self-reported properties.** Idempotency is each tool's own count of
-  changes (an Ansible `changed_when: false` can hide work), and a change is a
-  different unit in each tool. "Drift detected" means the dry run after the
-  hand edits reports more than the clean dry run did, for any of the edits.
-- **The cases favour stateful tools in one respect:** every v2 removes
-  something, because removal is part of maintaining a server and the point
-  where stateless tools need extra code. "Checks passed" mixes structural
-  limits (Ansible's check mode cannot preview a first deploy that installs a
-  package and then configures it) with implementation bugs; each case page
-  says which.
+- **Change counts.** The tools use different units. Ansible's
+  `changed_when: false` can hide work, tend plans may include undecided
+  operations and pyinfra plans can defer conditional work. Compare each
+  tool with its own clean baseline.
+- **Workload mix.** Half the full cases include removals. This is a design
+  choice to expose both kinds of edit. Real deployments may have a very
+  different mix. The 100-file case deliberately repeats one operation.
 - **Static metric asymmetries.** Ansible `name:` lines count, tend's
   explanatory comments do not. A tend `exec` holds up to three shell snippets
   (`command`, `unless`, `undo`) but counts as one escape hatch; a read-only
@@ -203,11 +233,9 @@ Static metrics, from the implementation files (`./bench static`):
 - **Not exercised:** apt lock contention (tend waits ten minutes for the lock,
   Ansible a minute, pyinfra fails at once), large fleets (three hosts on a
   one-vCPU controller say little about scaling), hosts far away.
-- **AI-written implementations.** The implementations were written by AI
-  agents following the rules above; `notes.json` records how many attempts
-  each took and what each found missing. The number of attempts says something
-  about how easy a tool is to get right, and also about how much of it is in a
-  model's training data (tend is new, Ansible is not).
+- **AI-written implementations.** AI agents wrote and reviewed the
+  implementations. `notes.json` records gaps, limitations and review
+  findings. We welcome simpler, idiomatic examples that meet the same spec.
 - **A case passes or fails on `verify.sh`,** which is only as complete as the
   spec. Read both on each case's page.
 - **Reproducibility.** The image slug moves to new builds; each run records
@@ -224,12 +252,12 @@ tools/ansible/      ansible.cfg shared by every Ansible implementation
 cases/<id>/         spec.md, verify.sh, drift.sh, reference.sh, and tend/ ansible/ pyinfra/ v1 and v2
                     (fleet-roles: with a fleet.hcl or inventory.py; fleet: only case.json)
 notes.json          per case and tool: attempts, gaps, limitations, review findings
-judgements.json     per case and tool: declarative score and rationale
+judgements.json     per case and tool: how the config expresses state
 results/<run>/      results.json per run (tool output per step in logs/, not committed)
 web/src/            the web app; ./bench site writes web/dist/
 CASES.md            the cases and their briefs
 AUTHORING.md        how to write a case or an implementation
-JUDGING.md          the declarativeness rubric
+JUDGING.md          how we review the configs
 AGENTS.md           how agents (and people) run and change the benchmark
 ```
 
