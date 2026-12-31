@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tend benchmarks · tend, Ansible and pyinfra</title>
+<title>tend vs Ansible and pyinfra — Ubuntu configuration benchmarks</title>
 <meta name="description" content="Compare Linux host configuration with tend, Ansible and pyinfra. Read the configs side by side and see timings, drift checks and removals on real Ubuntu hosts.">
 <link rel="canonical" href="https://tendctl.dev/benchmarks/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -13,7 +13,7 @@
 </head>
 <body>
 <!-- site header -->
-<div class="top">
+<div class="top" hidden>
   <div class="wrap bar">
     <nav aria-label="Benchmarks">
       <a href="#overview">Overview</a>
@@ -30,8 +30,8 @@
     <span id="version" hidden></span>
   </div>
 </div>
-<main id="app"><div class="wrap"><p class="lead">Loading results…</p></div></main>
-<div class="wrap foot"><a href="https://github.com/pimlicolabs/tend-benchmarks">Source, raw results and instructions for running the benchmarks</a> · <span id="gen"></span></div>
+<main id="app"><!-- overview --></main>
+<div class="wrap foot"><a href="https://github.com/pimlicolabs/tend-benchmarks">Source and instructions</a> · <a href="data.json">Benchmark data (JSON)</a><span id="gen"></span></div>
 <!-- site footer -->
 <script src="app.js"></script>
 </body>

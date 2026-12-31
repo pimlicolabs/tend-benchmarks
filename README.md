@@ -1,11 +1,21 @@
-# tend benchmarks
+# Configuration management benchmarks for tend, Ansible and pyinfra
 
-How [tend](https://github.com/pimlicolabs/tendctl) compares with Ansible and
-pyinfra on the tasks people most often automate on an Ubuntu server: the same
-fourteen use cases, thirteen on one host and one on a fleet of three, written
-in each tool, applied to fresh DigitalOcean droplets and checked by the same
-tool-agnostic scripts. Built to be re-run: point it at a new tend version and
-compare the runs.
+[View the benchmark results](https://tendctl.dev/benchmarks/) or
+[compare the configs side by side](https://tendctl.dev/benchmarks/#configs).
+We measure how long [tend](https://tendctl.dev/), Ansible and pyinfra take
+to configure Ubuntu servers, run again with nothing to change, repair drift
+and apply an edit that removes resources.
+
+Each tool runs on fresh DigitalOcean droplets. The same scripts check the
+result for all three tools. Fourteen cases exercise a full sequence of
+changes, including one on a fleet of three. A separate fleet case measures
+just the first deploy and a second apply across three hosts.
+
+See [what is measured](https://github.com/pimlicolabs/tend-benchmarks#what-is-measured)
+and the [caveats](https://github.com/pimlicolabs/tend-benchmarks#caveats)
+before drawing conclusions from the timings.
+
+## Run the benchmarks
 
 Needs `doctl` (authenticated), `uv`, `rsync`, `ssh` and Python 3.11+ on the
 machine that starts the run, and a clone of tend at the path in `bench.json`
@@ -46,7 +56,8 @@ it ran from, shown on the Runs page, so runs before and after the change
 are not mistaken for the same comparison.
 
 To preview the public site with existing results, run `./bench site --release`
-and serve `web/dist/` as above. Use a full clone of this repository and fetch
+and serve `web/dist/` as above. The release build uses Node.js to render the
+overview into HTML. Use a full clone of this repository and fetch
 the tags in the tend checkout named in `bench.json`. On a fresh checkout run
 `./bench tools install --tool ansible` first to count tasks in the current
 playbooks. The release build selects the last run of the highest measured
