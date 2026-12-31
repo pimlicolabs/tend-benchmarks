@@ -166,8 +166,7 @@
       "review": [
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The restart of journald is now an argument of its service, where Ansible has a handler and pyinfra a conditional restart. enabled = false is needed and true: the unit has no [Install] section.",
         "Tested: an apply that stops between the drop-in and the restart. With journald made to refuse a restart, the apply wrote the new file and failed. The next plan showed the restart as due since that apply, the next apply made it, and the plan after it was empty. The guard of the old exec did the same.",
-        "v2's timedatectl exec stays, as in the last review: the timezone resource writes Etc/UTC for UTC, which the spec refuses. Its comments are true.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+        "v2's timedatectl exec stays, as in the last review: the timezone resource writes Etc/UTC for UTC, which the spec refuses. Its comments are true."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -287,8 +286,7 @@
       },
       "review": [
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The exec is justified: tend has no resource that takes one file out of an archive, and pyinfra runs the same tar command. Its guard states the owner, the mode and the version; the other two repair owner and mode as well.",
-        "Taking the trigger from the download away is right: the guard names the version, so an upgrade and a failed extraction are both seen without it.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+        "Taking the trigger from the download away is right: the guard names the version, so an upgrade and a failed extraction are both seen without it."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -866,8 +864,7 @@
       },
       "review": [
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix: the code changed only in how the restart is written (restarted_by) and in brackets. The build stays a command, as the spec asks of every tool, and runs when the checkout moves or REVISION is missing.",
-        "Recorded by the author and right: with no directory resource, a changed mode of /srv/app itself is not seen, where the Ansible and pyinfra versions repair it. The case's drift does not include it.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+        "Recorded by the author and right: with no directory resource, a changed mode of /srv/app itself is not seen, where the Ansible and pyinfra versions repair it. The case's drift does not include it."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -1202,8 +1199,7 @@
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The exec now only tests, and the reload is the service's own. nginx -t before the reload is what the spec asks for and what the other two run as a command as well, so the exec is no padding.",
         "Same triggers as the other two: the vhost and both links reload nginx, the static files do not. A change is one test and one reload in each tool.",
         "Not a difference in the result: after a failed nginx -t Ansible's handler and pyinfra's changed-flag lose the reload, and tend shows it as due. That is each tool's normal behaviour.",
-        "The spec and the comments in the Ansible and pyinfra versions said that systemctl reload succeeds on an invalid config. It fails; the text is corrected in all of them, and no task or operation changed.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts."
+        "The spec and the comments in the Ansible and pyinfra versions said that systemctl reload succeeds on an invalid config. It fails; the text is corrected in all of them, and no task or operation changed."
       ],
       "equivalent": true,
       "idiomatic": true,
@@ -1323,7 +1319,6 @@
       "review": [
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The role and the databases are resources of tend's own provider, as the other two use their tools' PostgreSQL modules. One service restarts for the drop-in and reloads for pg_hba.conf, with the conditions the other two have.",
         "The limitation is of Ubuntu's postgresql unit, not of tend alone: the same two tests were made with all three tools. A cluster that is stopped alone is started again by none of them, and each fails at the role. With a setting that the server refuses, tend and Ansible end the run with success while the server is down, and pyinfra fails at the role in the same run. tend and pyinfra are repaired by the next run with the right setting; the Ansible run fails at the role before its restart handler. The other two entries say so now.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts.",
         "The config pins the postgres provider to v0.1.0 for standalone use. As with every provider case, the benchmark uses --provider to supply a local build from the same commit as tend. Building the provider takes place outside the timed steps."
       ],
       "equivalent": true,
@@ -1589,8 +1584,7 @@
       },
       "review": [
         "Reviewed by the agent that put this round together, who wrote none of this code, against the spec and the other two tools. Nothing to fix. The accounts, homes, keys and the sudo rule are as they were; only the reload changed, from a guarded exec to reloaded_by on the service. It is a reload and not a restart, as the spec asks.",
-        "One difference from the other two: they only reload ssh.service, while this config also states that it is not enabled and that it runs. That is what the image has and what verify.sh checks, so nothing is enabled, disabled, started or stopped. Where ssh.service was enabled by hand, tend shows it and disables it again (tried); the other two do not look.",
-        "The full scenario passed again on a rebuilt droplet with the release, tend v0.4.0, with the same change counts, and so did the fleet case, which uses v1."
+        "One difference from the other two: they only reload ssh.service, while this config also states that it is not enabled and that it runs. That is what the image has and what verify.sh checks, so nothing is enabled, disabled, started or stopped. Where ssh.service was enabled by hand, tend shows it and disables it again (tried); the other two do not look."
       ],
       "equivalent": true,
       "idiomatic": true,

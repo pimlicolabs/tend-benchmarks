@@ -624,7 +624,7 @@ function otherRun(r) {
   return D.runs[i - 1] || D.runs[i + 1] || null;
 }
 
-// "20261218-1537-initial" was measured on 2026-12-18.
+// The first eight digits of a run ID give its measurement date.
 function reusedNote(r) {
   if (!r.reused) return '';
   const day = id => id.replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3');

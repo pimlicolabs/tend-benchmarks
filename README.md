@@ -179,9 +179,8 @@ Static metrics, from the implementation files (`./bench static`):
 - **Different defaults.** `tend apply` always plans first; `pyinfra -y` skips
   its change detection; Ansible does neither. Ansible and pyinfra install a
   list of packages in one call; tend does so for package resources that
-  follow each other in a run (one `apt-get install` per resource before
-  `195d6397c367`). tend refreshes the package lists in every apply that
-  installs something.
+  follow each other in a run. tend refreshes the package lists in every
+  apply that installs something.
 - **Same-datacentre controller.** Round trips under a millisecond understate
   what Ansible's and pyinfra's per-task round trips, and tend's agent upload,
   cost from a laptop or a CI runner elsewhere.
