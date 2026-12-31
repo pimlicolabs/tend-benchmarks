@@ -3,8 +3,7 @@ apt_package "ufw" {
 }
 
 firewall_port "public" {
-  for_each   = toset(["22", "80", "443"])
-  port       = each.key
+  ports      = [22, 80, 443]
   depends_on = apt_package.ufw
 }
 

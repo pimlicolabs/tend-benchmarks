@@ -12,7 +12,7 @@
   },
   "baseline": {
     "tend": {
-      "rationale": "Resources declare the timezone, packages and files. The journal service names its drop-in as a restart trigger. The new service depends on the package set."
+      "rationale": "Resources declare the timezone, files and a list of packages. The journal service restarts when its drop-in changes. In v2 the fail2ban service waits for the package list, which now includes fail2ban."
     },
     "ansible": {
       "rationale": "Modules set the timezone, install the package list and write the files. The drop-in notifies the journald handler. A systemd task enables and starts fail2ban in v2."
@@ -45,7 +45,7 @@
   },
   "docker-compose": {
     "tend": {
-      "rationale": "Resources declare the repository, packages, services and Compose project. The project waits for Docker. Compose pulls the selected image and leaves the previous tag available."
+      "rationale": "The package list depends on the Docker repository. The services wait for those packages, and the Compose project waits for the services. Compose pulls the selected image and leaves the previous tag available."
     },
     "ansible": {
       "rationale": "Modules manage the repository and project. The package task refreshes the index if the repository changed. Compose reconciles the running service after the tag and port change."
@@ -56,7 +56,7 @@
   },
   "firewall": {
     "tend": {
-      "rationale": "Port resources declare access. Two file lines set the exact default policies. Their changes trigger the firewall resource, which depends on the public rules so SSH stays available."
+      "rationale": "A list declares public ports. In v2 it drops port 80 and a separate rule opens 8443 to one subnet. Two file lines set the default policies and trigger the firewall, which waits for the port rules so SSH stays available."
     },
     "ansible": {
       "rationale": "The ufw module covers the policies, rules and enabled state. The SSH task precedes activation. In v2 the same module removes the public HTTP rule and adds a private rule."

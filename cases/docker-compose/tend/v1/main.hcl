@@ -13,13 +13,12 @@ apt_repository "docker" {
 }
 
 apt_package "docker" {
-  for_each = toset([
+  names = [
     "docker-ce",
     "docker-ce-cli",
     "containerd.io",
     "docker-compose-plugin",
-  ])
-  name       = each.key
+  ]
   depends_on = apt_repository.docker
 }
 

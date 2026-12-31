@@ -137,7 +137,8 @@
       "gaps": [],
       "limitations": [],
       "review": [
-        "Etc/UTC is the canonical spelling on this image. Both versions can use the timezone resource."
+        "Etc/UTC is the canonical spelling on this image. Both versions can use the timezone resource.",
+        "Both versions list packages in names. Adding fail2ban in v2 leaves the four existing package addresses unchanged."
       ]
     },
     "ansible": {
@@ -379,7 +380,8 @@
       "gaps": [],
       "limitations": [],
       "review": [
-        "The Compose project depends on Docker. Compose owns the pull in all three implementations so that the previous image stays available."
+        "The Compose project depends on Docker. Compose owns the pull in all three implementations so that the previous image stays available.",
+        "All four packages share one dependency on the Docker apt repository. The service loop still covers both containerd and Docker."
       ]
     },
     "ansible": {
@@ -433,7 +435,7 @@
         "idempotent_v2": true
       },
       "review": [
-        "No defect found in the config and nothing changed. The port rules, ssh's among them, are in before ufw is turned on, v2 deletes only the 80/tcp rule on the running firewall, and the comments are true.",
+        "The public ports share one list. SSH is allowed before ufw starts. In v2 the public HTTP rule disappears and the new rule for 8443 has its own source restriction.",
         "Checked on a droplet beyond the scenario, with tend 18e28fc. Both default policies set to reject by hand on a managed host are repaired in the file and live, through triggered_by. After v2 and a reboot there are no changes and verify passes."
       ],
       "equivalent": true,
