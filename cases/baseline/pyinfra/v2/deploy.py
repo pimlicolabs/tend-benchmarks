@@ -1,18 +1,16 @@
 from io import StringIO
 
 from pyinfra import host
-from pyinfra.facts.server import Command, Hostname
+from pyinfra.facts.server import Hostname
 from pyinfra.operations import apt, files, server, systemd
 
-TIMEZONE = "UTC"
+TIMEZONE = "Etc/UTC"
 ROLE = "api"
 
-# server.timezone reads the zone as Etc/UTC, so it would set UTC on every run.
-if host.get_fact(Command, "timedatectl show -p Timezone --value") != TIMEZONE:
-    server.timezone(
-        name="Set the timezone",
-        timezone=TIMEZONE,
-    )
+server.timezone(
+    name="Set the timezone",
+    timezone=TIMEZONE,
+)
 
 # timedatectl leaves this file alone.
 files.put(
@@ -26,15 +24,9 @@ files.put(
 
 apt.packages(
     name="Install base packages",
-    packages=["unzip", "zip", "acl", "fail2ban"],
+    packages=["unzip", "zip", "iotop", "acl", "fail2ban"],
     update=True,
     cache_time=3600,
-)
-
-apt.packages(
-    name="Uninstall iotop",
-    packages=["iotop"],
-    present=False,
 )
 
 systemd.service(

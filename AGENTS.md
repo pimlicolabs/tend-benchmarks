@@ -4,7 +4,7 @@ Benchmarks of tend against Ansible and pyinfra. Read before changing anything:
 
 - `README.md`: what is measured and why, the fairness rules, the caveats.
 - `AUTHORING.md`: how a case and its implementations are written and validated.
-- `JUDGING.md`: the declarativeness rubric behind `judgements.json`.
+- `JUDGING.md`: the review criteria behind `judgements.json`.
 
 `./bench -h` lists every command.
 
@@ -59,7 +59,7 @@ For example, when a new tend resource replaces an `exec` workaround:
    `--reset` takes dev droplet names, not addresses. `fleet` and `fleet-roles`
    take three, comma-separated.
 3. Update the case's entries in `notes.json` (what is missing now, review
-   notes) and `judgements.json` (re-score with `JUDGING.md`). Nothing
+   notes) and `judgements.json` (review with `JUDGING.md`). Nothing
    regenerates them, and they describe the code shown on the site.
 4. Commit on its own, so runs before and after it are told apart by the
    Bench commit on the site's Runs page.

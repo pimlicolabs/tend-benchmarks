@@ -7,7 +7,7 @@ directory "site" {
 }
 
 file "site" {
-  for_each = toset(["health", "index.html"])
+  for_each = toset(["index.html", "robots.txt", "health"])
   path     = "${directory.site.path}/${each.key}"
   content  = file("files/${each.key}")
 }

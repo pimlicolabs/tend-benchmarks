@@ -32,12 +32,8 @@
         mode: "0644"
       loop:
         - index.html
+        - robots.txt
         - health
-
-    - name: Remove robots.txt now that the site is launched
-      ansible.builtin.file:
-        path: /var/www/bench/robots.txt
-        state: absent
 
     - name: Render the vhost
       ansible.builtin.template:

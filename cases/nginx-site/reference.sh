@@ -45,11 +45,9 @@ put /var/www/bench/index.html <<EOF
   </body>
 </html>
 EOF
-if [ "$v" = v1 ]; then
-  put /var/www/bench/robots.txt < <(printf 'User-agent: *\nDisallow: /\n')
-else
+put /var/www/bench/robots.txt < <(printf 'User-agent: *\nDisallow: /\n')
+if [ "$v" = v2 ]; then
   put /var/www/bench/health < <(printf 'ok\n')
-  rm -f /var/www/bench/robots.txt
 fi
 
 # a change to the vhost or to sites-enabled reloads nginx

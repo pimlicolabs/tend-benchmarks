@@ -36,7 +36,7 @@
       notify: Reload PostgreSQL
 
     - name: Start PostgreSQL and enable it at boot
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: started
         enabled: true
@@ -57,11 +57,11 @@
 
   handlers:
     - name: Restart PostgreSQL
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: restarted
 
     - name: Reload PostgreSQL
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: reloaded

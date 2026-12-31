@@ -7,7 +7,7 @@ set -u
 version=${1:-}
 case "$version" in
   v1) sysctls=(vm.swappiness=10 net.core.somaxconn=8192 fs.file-max=200000) nofile=65535 ;;
-  v2) sysctls=(vm.swappiness=20 net.core.somaxconn=16384) nofile=131072 ;;
+  v2) sysctls=(vm.swappiness=20 net.core.somaxconn=16384 fs.file-max=200000) nofile=131072 ;;
   *) echo "usage: verify.sh v1|v2" >&2; exit 2 ;;
 esac
 

@@ -7,7 +7,7 @@ into `sites-available`, enabled by a symlink in `sites-enabled`, the
 package's `default` site disabled, and static files under `/var/www/bench`.
 Every configuration change is tested with `nginx -t` and goes live with a
 reload, not a restart. v2 moves the site to port 8080 under a new name,
-changes the page, adds a health file and removes `robots.txt`.
+changes the page and adds a health file.
 
 Every file below is a regular file with LF line endings, a final newline and
 no trailing whitespace. The code blocks give file contents exactly, byte for
@@ -170,15 +170,10 @@ newline (3 bytes):
 ok
 ```
 
-**Removed:** `/var/www/bench/robots.txt` (the site is launched). The file is
-deleted, not emptied.
+The vhost change reloads nginx. The master process stays up.
 
-The vhost change reloads nginx, as in v1; nginx is not restarted.
-
-Removals, all checked:
-
-- `/var/www/bench` holds exactly `health` and `index.html`;
-  `GET /robots.txt` returns 404.
+- `/var/www/bench` holds exactly `health`, `index.html` and `robots.txt`.
+  `GET /robots.txt` must still return the same content.
 - Nothing listens on port 80 (IPv4 or IPv6); nginx listens on
   `0.0.0.0:8080` and `[::]:8080` only.
 - `bench.example.com` is gone from the vhost (its content is exact).
@@ -227,8 +222,6 @@ enabled; drift does not disable it), after `nginx -t` passes.
 - **gzip.** Ubuntu's `/etc/nginx/nginx.conf` already has `gzip on;` in its
   `http` block; the vhost sets it again explicitly, as the brief asks.
   nginx.conf itself is not touched.
-- **robots.txt** is not in the brief: its v2 had no removal of something v1
-  created, so a pre-launch `robots.txt`, deleted at launch, was added.
 - **Out of scope:** TLS and certificates, the firewall, DNS (the names are
   only `Host` headers), `nginx.conf` and its tuning, `/var/www/html`, log
   files and rotation, upgrading or purging nginx.

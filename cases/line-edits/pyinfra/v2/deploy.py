@@ -6,6 +6,7 @@ files.block(
     marker="# {mark} internal hosts",
     content=[
         "10.0.0.20 db.internal",
+        "10.0.0.11 cache.internal",
     ],
 )
 

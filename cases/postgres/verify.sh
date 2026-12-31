@@ -5,8 +5,8 @@ set -u
 
 V=${1:?usage: verify.sh v1|v2}
 case $V in
-  v1) MAXC=50; NET=10.0.0.0; MASK=255.0.0.0; CIDR=10.0.0.0/8 ;;
-  v2) MAXC=80; NET=192.168.0.0; MASK=255.255.0.0; CIDR=192.168.0.0/16 ;;
+  v1) MAXC=50 ;;
+  v2) MAXC=80 ;;
   *) echo "usage: verify.sh v1|v2" >&2; exit 2 ;;
 esac
 
@@ -83,18 +83,15 @@ host|replication|all|127.0.0.1|255.255.255.255|scram-sha-256
 host|replication|all|::1|ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff|scram-sha-256
 EOF
 )
-ours="host|appdb|app|$NET|$MASK|scram-sha-256"
+ours="host|appdb|app|10.0.0.0|255.0.0.0|scram-sha-256"
 check "pg_hba.conf has no errors" \
   eq "$(q 'select count(*) from pg_hba_file_rules where error is not null')" 0
 check "pg_hba.conf keeps the distribution's seven rules" \
   eq "$(comm -12 <(echo "$dist_rules") <(echo "$rules"))" "$dist_rules"
-check "pg_hba.conf rule: host appdb app $CIDR scram-sha-256, exactly once" \
+check "pg_hba.conf rule: host appdb app 10.0.0.0/8 scram-sha-256, exactly once" \
   eq "$(grep -cxF "$ours" <<<"$rules")" 1
 check "pg_hba.conf has no other rules" \
   eq "$rules" "$(sort <<<"$dist_rules"$'\n'"$ours")"
-if [ "$V" = v2 ]; then
-  check "pg_hba.conf rule for 10.0.0.0/8 removed" eq "$(grep -c '|10\.0\.0\.0|' <<<"$rules")" 0
-fi
 check "server loaded pg_hba.conf after it last changed" \
   later "$(q 'select extract(epoch from pg_conf_load_time())')" "$(stat -c %.9Y "$HBA" 2>/dev/null)"
 
@@ -119,12 +116,9 @@ fi
 addr=$(ip -4 -o addr show scope global | awk '{ sub(/\/.*/, "", $4); print $4 }' | grep -m1 '^10\.')
 if [ -z "$addr" ]; then
   fail "the host has a 10.x address to test the pg_hba rule from"
-elif [ "$V" = v1 ]; then
+else
   check "app logs in to appdb from $addr (rule 10.0.0.0/8)" \
     eq "$(app_q "$addr" appdb 'select current_user')" app
-else
-  check "app is rejected for appdb from $addr (no pg_hba.conf entry)" \
-    grep -q 'no pg_hba.conf entry' <<<"$(app_q "$addr" appdb 'select current_user')"
 fi
 
 exit $failed

@@ -21,7 +21,7 @@ file "postgresql_conf" {
 
 file_line "pg_hba" {
   path       = "/etc/postgresql/16/main/pg_hba.conf"
-  line       = "host appdb app 192.168.0.0/16 scram-sha-256"
+  line       = "host appdb app 10.0.0.0/8 scram-sha-256"
   regexp     = "^host\\s+appdb\\s+app\\s"
   depends_on = apt_package.postgresql
 }

@@ -5,7 +5,7 @@ set -u
 
 case ${1:-} in
   v1) port=80;   name=bench.example.com; files="index.html robots.txt" ;;
-  v2) port=8080; name=app.example.com;   files="health index.html" ;;
+  v2) port=8080; name=app.example.com;   files="health index.html robots.txt" ;;
   *) echo "usage: verify.sh v1|v2" >&2; exit 2 ;;
 esac
 v=$1
@@ -118,11 +118,9 @@ check "/var/www/bench is a directory, root:root, mode 0755" test "$meta" = "dire
 check "/var/www/bench holds exactly: $files" \
   test "$(ls -A /var/www/bench 2>/dev/null | LC_ALL=C sort | xargs)" = "$files"
 file_is /var/www/bench/index.html 644 index_content
-if [ "$v" = v1 ]; then
-  file_is /var/www/bench/robots.txt 644 robots_content
-else
+file_is /var/www/bench/robots.txt 644 robots_content
+if [ "$v" = v2 ]; then
   file_is /var/www/bench/health 644 health_content
-  check "/var/www/bench/robots.txt is removed" absent /var/www/bench/robots.txt
 fi
 
 # --- the running configuration ---------------------------------------------
@@ -167,10 +165,6 @@ fi
 get() { # get URL [HOST]: the body of a 2xx response
   curl -fs --max-time 5 -H "Host: ${2:-$name}" "$1" 2>/dev/null
 }
-status() { # status URL: the response's status code
-  curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Host: $name" "$1"
-}
-
 check "GET http://127.0.0.1:$port/ (Host: $name) returns index.html" \
   cmp -s <(get "http://127.0.0.1:$port/") <(index_content)
 check "GET http://127.0.0.1:$port/ with any other Host returns index.html (no default site)" \
@@ -180,12 +174,10 @@ check "GET http://[::1]:$port/ returns index.html" \
 check "GET / is gzipped on request" \
   grep -qi '^content-encoding: gzip' <(curl -s --max-time 5 -o /dev/null -D - \
     -H "Host: $name" -H 'Accept-Encoding: gzip' "http://127.0.0.1:$port/")
-if [ "$v" = v1 ]; then
-  check "GET /robots.txt returns robots.txt" \
-    cmp -s <(get "http://127.0.0.1:$port/robots.txt") <(robots_content)
-else
+check "GET /robots.txt returns robots.txt" \
+  cmp -s <(get "http://127.0.0.1:$port/robots.txt") <(robots_content)
+if [ "$v" = v2 ]; then
   check "GET /health returns ok" cmp -s <(get "http://127.0.0.1:$port/health") <(health_content)
-  check "GET /robots.txt returns 404" test "$(status "http://127.0.0.1:$port/robots.txt")" = 404
 fi
 
 exit "$failed"

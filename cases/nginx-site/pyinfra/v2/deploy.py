@@ -16,7 +16,7 @@ files.directory(
     mode="755",
 )
 
-for filename in ["health", "index.html"]:
+for filename in ["index.html", "robots.txt", "health"]:
     files.put(
         name=f"Upload {filename}",
         src=f"files/{filename}",
@@ -25,12 +25,6 @@ for filename in ["health", "index.html"]:
         group="root",
         mode="644",
     )
-
-files.file(
-    name="Remove robots.txt",
-    path="/var/www/bench/robots.txt",
-    present=False,
-)
 
 vhost = files.template(
     name="Render the vhost",

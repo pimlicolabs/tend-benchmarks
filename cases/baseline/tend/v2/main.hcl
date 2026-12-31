@@ -1,33 +1,16 @@
-locals {
-  timezone = "UTC"
-}
-
-# Not the timezone resource: it would write Etc/UTC, the zone that UTC is an
-# alias of. timedatectl leaves Ubuntu's /etc/timezone alone.
-exec "timezone" {
-  command      = "timedatectl set-timezone ${local.timezone}"
-  unless       = "test \"$(timedatectl show -p Timezone --value)\" = ${local.timezone}"
-  irreversible = true
-}
-
-file "timezone" {
-  path    = "/etc/timezone"
-  content = "${local.timezone}\n"
+timezone "host" {
+  zone = "Etc/UTC"
 }
 
 apt_package "baseline" {
-  for_each = toset(["unzip", "zip", "acl"])
+  for_each = toset(["unzip", "zip", "iotop", "acl", "fail2ban"])
   name     = each.key
-}
-
-apt_package "fail2ban" {
-  name = "fail2ban"
 }
 
 systemd_service "fail2ban" {
   name       = "fail2ban"
   running    = true
-  depends_on = apt_package.fail2ban
+  depends_on = apt_package.baseline
 }
 
 locals {

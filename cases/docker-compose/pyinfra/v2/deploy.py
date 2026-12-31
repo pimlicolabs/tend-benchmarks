@@ -83,10 +83,3 @@ docker.compose(
     project_directory="/opt/whoami",
     _if=compose_file.did_change if whoami_running else None,
 )
-
-# Compose does not delete the image of a container it replaced.
-docker.image(
-    name="Remove the old whoami image",
-    image="traefik/whoami:v1.10.4",
-    present=False,
-)

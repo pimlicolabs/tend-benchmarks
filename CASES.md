@@ -1,9 +1,13 @@
 # Cases
 
-The use cases people most often automate with Ansible or pyinfra on a single
-Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
-(first deploy), a **v2** (the config edited later, always including at least one
-*removal*), and a **drift** (hand edits on the host that the config should undo).
+Thirteen cases run on a single Ubuntu server and two run on a fleet of
+three. All except `fleet` include a config edit after the drift repair.
+
+- **Additions and updates** include `baseline`, `nginx-site`,
+  `docker-compose`, `postgres`, `git-deploy`, `swap-sysctl` and `line-edits`.
+- **Edits with removal** include `users-ssh`, `firewall`, `binary-service`,
+  `cron-logrotate`, `many-files`, `app-instances` and `fleet-roles`.
+  These carry the `removal` tag in `case.json`.
 
 `spec.md` in each case directory is the precise, tool-agnostic definition and
 `verify.sh` checks it. The briefs below are where the specs started.
@@ -34,8 +38,9 @@ Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
   the host's own hostname (a fact) and the role `web`; journald drop-in
   `/etc/systemd/journald.conf.d/50-bench.conf` with `SystemMaxUse=200M`,
   and `systemd-journald` restarted when the drop-in changes.
-- v2: timezone `UTC`; `iotop` removed (uninstalled); `fail2ban` added (and its
-  service running); `SystemMaxUse=500M` (journald restarted); role `api`.
+- v2 keeps the original packages and adds a running `fail2ban` service.
+  The timezone becomes `Etc/UTC`, the journal limit becomes 500M and
+  the role becomes `api`.
 - drift: timezone set to `America/New_York` by hand; `/etc/motd` overwritten.
 
 ### users-ssh
@@ -58,7 +63,7 @@ Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
   `default` site disabled; `/var/www/bench/index.html` says `Hello from bench v1`;
   config validated (`nginx -t`) and nginx reloaded when it changes.
 - v2: `listen 8080`, `server_name app.example.com`; index says
-  `Hello from bench v2`; new file `/var/www/bench/health` with `ok`.
+  `Hello from bench v2`. Keep `robots.txt` and add `/var/www/bench/health` with `ok`.
 - drift: the `sites-enabled` symlink deleted and nginx stopped.
 
 ### firewall
@@ -75,7 +80,7 @@ Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
   and is in the `docker` group; compose project `/opt/whoami/compose.yaml`
   running `traefik/whoami` at a pinned tag on host port 8080, kept running
   (and back after a reboot).
-- v2: a newer pinned tag and host port 8081 (the container is recreated).
+- v2: a newer pinned tag and host port 8081. Keep the earlier image for rollback.
 - drift: the project's container stopped (`docker compose down`).
 
 ### postgres
@@ -84,8 +89,8 @@ Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
   by `app`; `/etc/postgresql/16/main/conf.d/90-bench.conf` with
   `listen_addresses = '*'` and `max_connections = 50` (restart on change);
   pg_hba line `host appdb app 10.0.0.0/8 scram-sha-256` (reload on change).
-- v2: database `analytics` owned by `app`; `max_connections = 80`; the pg_hba
-  line's network changed to `192.168.0.0/16` (the 10.0.0.0/8 line gone).
+- v2 adds database `analytics` owned by `app` and raises `max_connections`
+  to 80. Keep the existing pg_hba rule and login.
 - drift: `90-bench.conf` edited by hand and postgres stopped.
 
 ### binary-service
@@ -121,20 +126,20 @@ Ubuntu server, plus two on a fleet of three. Each case but `fleet` has a **v1**
 ### swap-sysctl
 - v1: 1 GiB swap file `/swapfile` (0600, active, in `/etc/fstab`);
   `/etc/sysctl.d/90-bench.conf` with `vm.swappiness = 10`,
-  `net.core.somaxconn = 1024`, `fs.file-max = 200000`, applied live;
+  `net.core.somaxconn = 8192`, `fs.file-max = 200000`, applied live;
   `/etc/security/limits.d/90-bench.conf` with nofile 65535 for all users.
-- v2: `vm.swappiness = 20`, `net.core.somaxconn = 4096`, `fs.file-max` line
-  removed from the file; nofile 131072.
-- drift: `sysctl -w vm.swappiness=60` by hand (live value only).
+- v2 sets `vm.swappiness = 20`, `net.core.somaxconn = 16384` and nofile
+  131072. Keep `fs.file-max = 200000` on disk and in the running kernel.
+- Drift resets live swappiness to 60 and turns off swap.
 
 ### line-edits
 - v1: in `/etc/hosts`, entries `10.0.0.10 db.internal` and `10.0.0.11
   cache.internal`, the rest of the file untouched; in `/etc/environment`,
   `APP_ENV=production` with the existing `PATH` line kept; in
   `/etc/login.defs`, `UMASK 027` replacing the distribution's `UMASK 022`.
-- v2: `db.internal` moves to `10.0.0.20`; `cache.internal` removed;
+- v2 moves `db.internal` to `10.0.0.20`, keeps `cache.internal` and sets
   `APP_ENV=staging`.
-- drift: the `db.internal` line edited by hand.
+- Drift changes `db.internal` and resets the umask to 022.
 
 ### many-files
 - v1: directory `/etc/bench/sites`; 100 files `site-001.conf` …

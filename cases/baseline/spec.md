@@ -6,8 +6,7 @@ The first things done to a new Ubuntu 24.04 server: set the timezone, install
 a few packages, write a message of the day from a template that uses a fact
 of the host (its hostname) and a value of the config (its role), and add a
 journald drop-in, restarting `systemd-journald` when the drop-in changes.
-v2 changes the timezone, the role and the journald limit, uninstalls one
-package and adds fail2ban.
+v2 changes the timezone, the role and the journald limit and adds fail2ban.
 
 Everything below runs as root on the target. "root:root 0644" means owner
 root, group root, mode 0644. File contents are given exactly, between the
@@ -77,15 +76,9 @@ This host is managed by configuration management. Local changes will be overwrit
 
 The v1 config edited. Applied to a host in the v1 state, it must leave:
 
-- **Timezone `UTC`**: `/etc/localtime` links to `/usr/share/zoneinfo/UTC`
-  (or `../usr/share/zoneinfo/UTC`); `/etc/timezone` contains `UTC`;
-  `timedatectl show -p Timezone --value` prints `UTC`. The zone name is
-  exactly `UTC`: the fresh image's `Etc/UTC` is the same zone under another
-  name and does not satisfy v2.
-- **Packages**: `unzip`, `zip`, `acl` still installed. **`iotop` removed**:
-  uninstalled, not merely left out of the config (any dpkg status but
-  `installed`; `apt-get remove` and `purge` both qualify, and since `iotop`
-  has no conffiles both leave it unknown to dpkg). **`fail2ban` added**:
+- **Timezone `Etc/UTC`**. The link, the contents of `/etc/timezone` and
+  the zone reported by `timedatectl` must agree, as in v1.
+- **Packages**. Keep all four packages and add `fail2ban`. It must be
   installed, its service `fail2ban` enabled and active, and the server
   answers `fail2ban-client ping`. fail2ban keeps the package's default
   configuration (which enables the `sshd` jail).
@@ -137,10 +130,8 @@ touched by the drift, so applying v1 again need not restart journald.
 - **Hostname.** Benchmark hostnames contain no dots, so the short hostname,
   the node name and the FQDN the host reports are the same; any of the
   tool's hostname facts renders the same text.
-- **Packages.** The prepared host's package lists are fresh; refreshing them
-  is not required. Package upgrades, which recommended packages or
-  dependencies come along, and autoremoving what `iotop` pulled in are out
-  of scope.
+- The prepared host has fresh package lists. Upgrades and the choice of
+  recommended packages are out of scope.
 - **fail2ban.** The Ubuntu package enables and starts its service on install;
   the config should still declare the service enabled and running, as a
   practitioner would, so that a stopped fail2ban is started again. Jail

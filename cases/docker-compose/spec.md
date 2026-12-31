@@ -6,8 +6,8 @@ Docker Engine installed from Docker's own apt repository, whose signing key
 is pinned and kept in `/etc/apt/keyrings`, a `deploy` user who may use
 Docker, and a one-service compose project, `traefik/whoami` at a pinned tag
 on host port 8080, kept running and brought back after a reboot. v2 bumps
-the tag and moves the app to port 8081, which recreates the container, and
-removes the image v1 pulled.
+the tag and moves the app to port 8081, recreating the container. The old
+image stays available for rollback.
 
 ## v1
 
@@ -167,11 +167,9 @@ Applied to a host in the v1 state. Changes:
 3. `curl http://127.0.0.1:8081/` returns HTTP 200 with the container's
    `Hostname:` line.
 
-4. **Removed:** nothing listens on host port `8080` any more.
-
-5. **Removed:** the v1 image. `traefik/whoami:v1.10.4` was pulled by v1 and
-   is no longer used, so it is deleted from the host:
-   `docker image inspect traefik/whoami:v1.10.4` fails.
+4. Only the new port serves requests. Nothing listens on port `8080`.
+5. The previous image stays on the host for rollback.
+   `docker image inspect traefik/whoami:v1.10.4` must succeed.
 
 Unchanged from v1: the key, the source, the packages and services, the
 `deploy` user and its groups, the project directory, and no systemd unit for

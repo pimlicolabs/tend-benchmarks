@@ -1,5 +1,5 @@
 {
   "title": "Docker Engine and a compose app",
-  "summary": "Docker Engine from Docker's own apt repository with its signing key pinned, a deploy user in the docker group, and a compose project kept running. v2 bumps the image tag and host port, so the container is recreated, and removes the old image.",
-  "tags": ["docker", "apt-repository", "containers", "users", "removal"]
+  "summary": "Docker Engine from Docker's own apt repository with its signing key pinned, a deploy user in the docker group, and a compose project kept running. v2 bumps the image tag and host port, recreating the container while keeping the previous image for rollback.",
+  "tags": ["docker", "apt-repository", "containers", "users"]
 }

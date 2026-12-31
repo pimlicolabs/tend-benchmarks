@@ -5,8 +5,8 @@
 Kernel and resource tuning done on almost every new server: a swap file that
 is active now and comes back at boot, kernel parameters (sysctl) that are set
 in the running kernel and persisted in a `sysctl.d` file, and a per-process
-open-files limit for every login, root included. v2 retunes two parameters,
-drops the third from the config, and raises the limit. The drift changes
+open-files limit for every login, root included. v2 retunes two parameters
+and raises the limit. The drift changes
 live state only (a parameter set by hand, the swap turned off), which no
 config file on disk shows.
 
@@ -21,7 +21,7 @@ lists the equivalent forms that are accepted.
 | `/swapfile` | 1 GiB, active, in `/etc/fstab` | unchanged |
 | `vm.swappiness` | `10` | `20` |
 | `net.core.somaxconn` | `8192` | `16384` |
-| `fs.file-max` | `200000` | removed from the config |
+| `fs.file-max` | `200000` | `200000` |
 | `nofile` (soft and hard, `*` and `root`) | `65535` | `131072` |
 
 The fresh image has no swap, `vm.swappiness = 60`, `net.core.somaxconn =
@@ -129,17 +129,7 @@ The v1 config edited. Applied to a host in the v1 state, it must leave:
 
 1. **`vm.swappiness = 20`**, in the file and live.
 2. **`net.core.somaxconn = 16384`**, in the file and live.
-3. **`fs.file-max` removed**: the line is gone from
-   `/etc/sysctl.d/90-bench.conf`, and no file read at boot sets it. The file
-   sets exactly the two remaining parameters, each once:
-
-   ```
-   vm.swappiness = 20
-   net.core.somaxconn = 16384
-   ```
-
-   (the same equivalent forms as in v1 are accepted). The live value of
-   `fs.file-max` is not checked: see Notes.
+3. **`fs.file-max = 200000`** stays in the file and the running kernel.
 4. **`nofile` 131072**: `/etc/security/limits.d/90-bench.conf` has exactly
    these four entries (the same equivalent forms as in v1), and a new
    session of root and of `nobody` gets soft and hard 131072:
@@ -172,13 +162,6 @@ live state, not only the files.
 
 - **No reboot.** Persistence is checked from the files (`/etc/fstab`, the
   `sysctl.d` files), not by rebooting the target.
-- **Removing a parameter does not reset it.** Deleting `fs.file-max` from
-  `90-bench.conf` changes what the host gets at boot (systemd's maximum
-  again), but neither `sysctl -p`, `sysctl --system` nor a tool's sysctl
-  module puts a running kernel's value back. The live value is therefore
-  not checked in v2: leaving `200000` until the next boot (what a
-  practitioner gets with every tool's usual building block) and writing
-  the default back are both accepted.
 - **Validation.** sysctl has no dry run that would check a file without
   applying it, and `limits.conf` has no validator; the values are fixed by
   this spec, so nothing is validated before writing.

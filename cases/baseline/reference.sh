@@ -5,8 +5,8 @@ set -eu
 
 version=${1:-}
 case "$version" in
-  v1) tz=Europe/Berlin role=web max=200M install=(unzip zip iotop acl) remove=() ;;
-  v2) tz=UTC role=api max=500M install=(unzip zip acl fail2ban) remove=(iotop) ;;
+  v1) tz=Europe/Berlin role=web max=200M install=(unzip zip iotop acl) ;;
+  v2) tz=Etc/UTC role=api max=500M install=(unzip zip iotop acl fail2ban) ;;
   *) echo "usage: reference.sh v1|v2" >&2; exit 2 ;;
 esac
 
@@ -18,9 +18,6 @@ printf '%s\n' "$tz" > /etc/timezone
 export DEBIAN_FRONTEND=noninteractive
 apt=(apt-get -q -y -o DPkg::Lock::Timeout=300)
 "${apt[@]}" install "${install[@]}"
-if [ ${#remove[@]} -gt 0 ]; then
-  "${apt[@]}" remove "${remove[@]}"
-fi
 if [ "$version" = v2 ]; then
   systemctl enable --now fail2ban
 fi

@@ -8,6 +8,7 @@ SWAP_SIZE = "1G"
 SYSCTL = {
     "vm.swappiness": 20,
     "net.core.somaxconn": 16384,
+    "fs.file-max": 200000,
 }
 
 NOFILE = 131072

@@ -51,13 +51,6 @@ locals {
   whoami_port  = 8081
 }
 
-# Compose would pull the image too, but would not delete it when the project
-# moves on to another one.
-docker_image "whoami" {
-  name       = local.whoami_image
-  depends_on = systemd_service.docker
-}
-
 directory "whoami" {
   path = "/opt/whoami"
 }
@@ -65,12 +58,13 @@ directory "whoami" {
 file "whoami_compose" {
   path = "${directory.whoami.path}/compose.yaml"
   content = templatefile("templates/compose.yaml.tmpl", {
-    image = docker_image.whoami.name
+    image = local.whoami_image
     port  = local.whoami_port
   })
 }
 
 docker_compose "whoami" {
-  name = "whoami"
-  file = file.whoami_compose.path
+  name       = "whoami"
+  file       = file.whoami_compose.path
+  depends_on = systemd_service.docker
 }
