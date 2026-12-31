@@ -1,31 +1,28 @@
 - name: Baseline server setup
   hosts: all
+  gather_subset: ['!all']
   vars:
     server_role: api
 
   tasks:
     - name: Set the timezone
       community.general.timezone:
-        name: UTC
+        name: Etc/UTC
 
     - name: Install base packages
       ansible.builtin.apt:
         name:
           - unzip
           - zip
+          - iotop
           - acl
           - fail2ban
         state: present
         update_cache: true
         cache_valid_time: 3600
 
-    - name: Uninstall iotop
-      ansible.builtin.apt:
-        name: iotop
-        state: absent
-
     - name: Start fail2ban and enable it at boot
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: fail2ban
         state: started
         enabled: true
@@ -59,6 +56,6 @@
 
   handlers:
     - name: Restart journald
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: systemd-journald
         state: restarted

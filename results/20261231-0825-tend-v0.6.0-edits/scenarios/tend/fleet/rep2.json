@@ -1,0 +1,55 @@
+{
+  "case": "fleet",
+  "tool": "tend",
+  "tool_version": "caccf799714b (v0.6.0)",
+  "hosts": [
+    "165.245.242.100",
+    "201.79.6.66",
+    "207.154.216.28"
+  ],
+  "started": "2026-12-31T09:39:02+00:00",
+  "steps": [
+    {
+      "name": "apply_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 2.74,
+      "changes": 36,
+      "verify": {
+        "ok": true,
+        "failures": []
+      }
+    },
+    {
+      "name": "noop_v1",
+      "kind": "apply",
+      "version": "v1",
+      "ok": true,
+      "exit": 0,
+      "seconds": 1.36,
+      "changes": 0
+    }
+  ],
+  "steal_pct": {
+    "controller": 1.18,
+    "targets": [
+      0.28,
+      0.11,
+      2.19
+    ]
+  },
+  "summary": {
+    "apply_v1": true,
+    "idempotent_v1": true
+  },
+  "targets": [
+    "tb-tgt-3-1",
+    "tb-tgt-3-3",
+    "tb-tgt-3-2"
+  ],
+  "rep": 2,
+  "lane": "lane3",
+  "controller": "tb-ctrl-3"
+}

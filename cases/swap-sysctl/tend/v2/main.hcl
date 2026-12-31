@@ -7,6 +7,7 @@ locals {
   sysctl = {
     "vm.swappiness"      = 20
     "net.core.somaxconn" = 16384
+    "fs.file-max"        = 200000
   }
 }
 

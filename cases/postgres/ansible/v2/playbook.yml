@@ -29,25 +29,14 @@
         contype: host
         databases: appdb
         users: app
-        address: 192.168.0.0/16
+        address: 10.0.0.0/8
         method: scram-sha-256
         # The module leaves the file 0600 unless a mode is set.
         mode: "0640"
       notify: Reload PostgreSQL
 
-    - name: Remove the old 10.0.0.0/8 rule
-      community.postgresql.postgresql_pg_hba:
-        dest: /etc/postgresql/16/main/pg_hba.conf
-        contype: host
-        databases: appdb
-        users: app
-        address: 10.0.0.0/8
-        state: absent
-        mode: "0640"
-      notify: Reload PostgreSQL
-
     - name: Start PostgreSQL and enable it at boot
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: started
         enabled: true
@@ -71,11 +60,11 @@
 
   handlers:
     - name: Restart PostgreSQL
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: restarted
 
     - name: Reload PostgreSQL
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: postgresql
         state: reloaded

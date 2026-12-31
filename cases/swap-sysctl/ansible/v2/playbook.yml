@@ -5,6 +5,7 @@
     sysctl_settings:
       vm.swappiness: 20
       net.core.somaxconn: 16384
+      fs.file-max: 200000
     nofile_limit: 131072
 
   tasks:
@@ -48,12 +49,6 @@
         sysctl_file: /etc/sysctl.d/90-bench.conf
         sysctl_set: true
       loop: "{{ sysctl_settings | dict2items }}"
-
-    - name: Stop setting fs.file-max
-      ansible.posix.sysctl:
-        name: fs.file-max
-        sysctl_file: /etc/sysctl.d/90-bench.conf
-        state: absent
 
     - name: Raise the open-files limit for every user
       community.general.pam_limits:

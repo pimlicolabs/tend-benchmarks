@@ -6,7 +6,7 @@ set -eu
 version=${1:-}
 case "$version" in
   v1) entries=("10.0.0.10 db.internal" "10.0.0.11 cache.internal") app_env=production ;;
-  v2) entries=("10.0.0.20 db.internal") app_env=staging ;;
+  v2) entries=("10.0.0.20 db.internal" "10.0.0.11 cache.internal") app_env=staging ;;
   *) echo "usage: reference.sh v1|v2" >&2; exit 2 ;;
 esac
 

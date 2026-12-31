@@ -1,0 +1,3619 @@
+{
+ "id": "20261231-0825-tend-v0.6.0-edits",
+ "label": "tend-v0.6.0-edits",
+ "started": "2026-12-31T08:25:31+00:00",
+ "bench_commit": "0cb3fa52bf5a",
+ "bench_dirty": false,
+ "environment": {
+  "region": "fra1",
+  "image": "ubuntu-24-04-x64",
+  "target_size": "s-1vcpu-2gb",
+  "controller_size": "s-1vcpu-2gb",
+  "pool_size": 3,
+  "fleet_hosts": 3,
+  "image_info": {
+   "slug": "ubuntu-24-04-x64",
+   "id": 259943038,
+   "name": "24.04 (LTS) x64",
+   "created": "2026-12-17T07:13:33Z"
+  }
+ },
+ "separate_preview": true,
+ "design": "latin-square: lane i runs tool (i + rep - 1) mod n",
+ "reps": 3,
+ "cases": [
+  "app-instances",
+  "baseline",
+  "binary-service",
+  "cron-logrotate",
+  "docker-compose",
+  "firewall",
+  "git-deploy",
+  "line-edits",
+  "many-files",
+  "nginx-site",
+  "postgres",
+  "swap-sysctl",
+  "users-ssh",
+  "fleet",
+  "fleet-roles"
+ ],
+ "tools": {
+  "tend": {
+   "version": "caccf799714b (v0.6.0)",
+   "footprint_mb": 34.0,
+   "install_seconds": 1.6
+  },
+  "ansible": {
+   "version": "15.1.0",
+   "install_seconds": 50.2,
+   "footprint_mb": 410.8,
+   "python": "3.13.18",
+   "python_packages": 10,
+   "packages": [
+    "ansible==15.1.0",
+    "ansible-core==2.22.1",
+    "cffi==2.1.1",
+    "cryptography==51.0.1",
+    "jinja2==3.1.6",
+    "markupsafe==3.0.4",
+    "packaging==26.4",
+    "pycparser==3.12",
+    "pyyaml==6.0.5",
+    "resolvelib==1.2.1"
+   ],
+   "install_seconds_wall": 52.0
+  },
+  "pyinfra": {
+   "version": "3.11.3",
+   "install_seconds": 8.1,
+   "footprint_mb": 72.8,
+   "python": "3.13.18",
+   "python_packages": 34,
+   "packages": [
+    "annotated-types==0.9.0",
+    "attrs==26.1.0",
+    "bcrypt==5.1.0",
+    "cffi==2.1.1",
+    "cryptography==51.0.1",
+    "cyclopts==5.10.0",
+    "distro==1.9.0",
+    "docstring-parser==0.18.0",
+    "gevent==26.9.0",
+    "greenlet==3.5.6",
+    "invoke==3.0.4",
+    "jinja2==3.1.6",
+    "markdown-it-py==4.4.0",
+    "markupsafe==3.0.4",
+    "mdurl==0.1.2",
+    "packaging==26.4",
+    "paramiko==5.1.0",
+    "pycparser==3.12",
+    "pydantic==2.14.4",
+    "pydantic-core==2.50.5",
+    "pygments==2.21.1",
+    "pyinfra==3.11.3",
+    "pynacl==1.6.2",
+    "python-dateutil==3.0.0",
+    "rich==15.0.0",
+    "rich-rst==2.2.0",
+    "six==1.17.0",
+    "typeguard==4.8.0",
+    "types-paramiko==5.1.0.20261226",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.5",
+    "tzdata==2026.6",
+    "zope-event==6.2",
+    "zope-interface==8.7"
+   ],
+   "install_seconds_wall": 9.3
+  }
+ },
+ "lanes": {
+  "lane1": {
+   "controller": "tb-ctrl-1",
+   "installs": {
+    "tend": {
+     "version": "caccf799714b (v0.6.0)",
+     "footprint_mb": 34.0,
+     "install_seconds": 1.6
+    },
+    "ansible": {
+     "version": "15.1.0",
+     "install_seconds": 50.2,
+     "footprint_mb": 410.8,
+     "python": "3.13.18",
+     "python_packages": 10,
+     "packages": [
+      "ansible==15.1.0",
+      "ansible-core==2.22.1",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "jinja2==3.1.6",
+      "markupsafe==3.0.4",
+      "packaging==26.4",
+      "pycparser==3.12",
+      "pyyaml==6.0.5",
+      "resolvelib==1.2.1"
+     ],
+     "install_seconds_wall": 52.0
+    },
+    "pyinfra": {
+     "version": "3.11.3",
+     "install_seconds": 8.1,
+     "footprint_mb": 72.8,
+     "python": "3.13.18",
+     "python_packages": 34,
+     "packages": [
+      "annotated-types==0.9.0",
+      "attrs==26.1.0",
+      "bcrypt==5.1.0",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "cyclopts==5.10.0",
+      "distro==1.9.0",
+      "docstring-parser==0.18.0",
+      "gevent==26.9.0",
+      "greenlet==3.5.6",
+      "invoke==3.0.4",
+      "jinja2==3.1.6",
+      "markdown-it-py==4.4.0",
+      "markupsafe==3.0.4",
+      "mdurl==0.1.2",
+      "packaging==26.4",
+      "paramiko==5.1.0",
+      "pycparser==3.12",
+      "pydantic==2.14.4",
+      "pydantic-core==2.50.5",
+      "pygments==2.21.1",
+      "pyinfra==3.11.3",
+      "pynacl==1.6.2",
+      "python-dateutil==3.0.0",
+      "rich==15.0.0",
+      "rich-rst==2.2.0",
+      "six==1.17.0",
+      "typeguard==4.8.0",
+      "types-paramiko==5.1.0.20261226",
+      "typing-extensions==4.16.0",
+      "typing-inspection==0.4.5",
+      "tzdata==2026.6",
+      "zope-event==6.2",
+      "zope-interface==8.7"
+     ],
+     "install_seconds_wall": 9.3
+    }
+   },
+   "calibration_sha256_400mb_s": {
+    "tb-ctrl-1": "1.263",
+    "tb-tgt-1-3": "1.366",
+    "tb-tgt-1-1": "1.394",
+    "tb-tgt-1-2": "1.402"
+   }
+  },
+  "lane2": {
+   "controller": "tb-ctrl-2",
+   "installs": {
+    "tend": {
+     "version": "caccf799714b (v0.6.0)",
+     "footprint_mb": 34.0,
+     "install_seconds": 2.2
+    },
+    "ansible": {
+     "version": "15.1.0",
+     "install_seconds": 47.1,
+     "footprint_mb": 410.8,
+     "python": "3.13.18",
+     "python_packages": 10,
+     "packages": [
+      "ansible==15.1.0",
+      "ansible-core==2.22.1",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "jinja2==3.1.6",
+      "markupsafe==3.0.4",
+      "packaging==26.4",
+      "pycparser==3.12",
+      "pyyaml==6.0.5",
+      "resolvelib==1.2.1"
+     ],
+     "install_seconds_wall": 49.1
+    },
+    "pyinfra": {
+     "version": "3.11.3",
+     "install_seconds": 7.2,
+     "footprint_mb": 72.8,
+     "python": "3.13.18",
+     "python_packages": 34,
+     "packages": [
+      "annotated-types==0.9.0",
+      "attrs==26.1.0",
+      "bcrypt==5.1.0",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "cyclopts==5.10.0",
+      "distro==1.9.0",
+      "docstring-parser==0.18.0",
+      "gevent==26.9.0",
+      "greenlet==3.5.6",
+      "invoke==3.0.4",
+      "jinja2==3.1.6",
+      "markdown-it-py==4.4.0",
+      "markupsafe==3.0.4",
+      "mdurl==0.1.2",
+      "packaging==26.4",
+      "paramiko==5.1.0",
+      "pycparser==3.12",
+      "pydantic==2.14.4",
+      "pydantic-core==2.50.5",
+      "pygments==2.21.1",
+      "pyinfra==3.11.3",
+      "pynacl==1.6.2",
+      "python-dateutil==3.0.0",
+      "rich==15.0.0",
+      "rich-rst==2.2.0",
+      "six==1.17.0",
+      "typeguard==4.8.0",
+      "types-paramiko==5.1.0.20261226",
+      "typing-extensions==4.16.0",
+      "typing-inspection==0.4.5",
+      "tzdata==2026.6",
+      "zope-event==6.2",
+      "zope-interface==8.7"
+     ],
+     "install_seconds_wall": 8.3
+    }
+   },
+   "calibration_sha256_400mb_s": {
+    "tb-ctrl-2": "1.461",
+    "tb-tgt-2-2": "1.328",
+    "tb-tgt-2-3": "1.573",
+    "tb-tgt-2-1": "1.476"
+   }
+  },
+  "lane3": {
+   "controller": "tb-ctrl-3",
+   "installs": {
+    "tend": {
+     "version": "caccf799714b (v0.6.0)",
+     "footprint_mb": 34.0,
+     "install_seconds": 1.7
+    },
+    "ansible": {
+     "version": "15.1.0",
+     "install_seconds": 48.2,
+     "footprint_mb": 410.8,
+     "python": "3.13.18",
+     "python_packages": 10,
+     "packages": [
+      "ansible==15.1.0",
+      "ansible-core==2.22.1",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "jinja2==3.1.6",
+      "markupsafe==3.0.4",
+      "packaging==26.4",
+      "pycparser==3.12",
+      "pyyaml==6.0.5",
+      "resolvelib==1.2.1"
+     ],
+     "install_seconds_wall": 50.1
+    },
+    "pyinfra": {
+     "version": "3.11.3",
+     "install_seconds": 7.6,
+     "footprint_mb": 72.8,
+     "python": "3.13.18",
+     "python_packages": 34,
+     "packages": [
+      "annotated-types==0.9.0",
+      "attrs==26.1.0",
+      "bcrypt==5.1.0",
+      "cffi==2.1.1",
+      "cryptography==51.0.1",
+      "cyclopts==5.10.0",
+      "distro==1.9.0",
+      "docstring-parser==0.18.0",
+      "gevent==26.9.0",
+      "greenlet==3.5.6",
+      "invoke==3.0.4",
+      "jinja2==3.1.6",
+      "markdown-it-py==4.4.0",
+      "markupsafe==3.0.4",
+      "mdurl==0.1.2",
+      "packaging==26.4",
+      "paramiko==5.1.0",
+      "pycparser==3.12",
+      "pydantic==2.14.4",
+      "pydantic-core==2.50.5",
+      "pygments==2.21.1",
+      "pyinfra==3.11.3",
+      "pynacl==1.6.2",
+      "python-dateutil==3.0.0",
+      "rich==15.0.0",
+      "rich-rst==2.2.0",
+      "six==1.17.0",
+      "typeguard==4.8.0",
+      "types-paramiko==5.1.0.20261226",
+      "typing-extensions==4.16.0",
+      "typing-inspection==0.4.5",
+      "tzdata==2026.6",
+      "zope-event==6.2",
+      "zope-interface==8.7"
+     ],
+     "install_seconds_wall": 8.8
+    }
+   },
+   "calibration_sha256_400mb_s": {
+    "tb-ctrl-3": "1.269",
+    "tb-tgt-3-3": "2.041",
+    "tb-tgt-3-1": "1.536",
+    "tb-tgt-3-2": "2.085"
+   }
+  }
+ },
+ "missing": [],
+ "case_meta": {
+  "app-instances": {
+   "title": "One service, several instances",
+   "summary": "Three instances of one small web service, each with its own system user, directory, page, environment file and systemd unit, all from one definition used once per instance. v2 deletes one instance whole, adds one, moves one to another port, and adds a line to the unit they share.",
+   "tags": [
+    "reuse",
+    "systemd",
+    "users",
+    "templates",
+    "removal"
+   ]
+  },
+  "baseline": {
+   "title": "Baseline server setup",
+   "summary": "The first things done to a new server: timezone, a few packages, a message of the day templated from a host fact and a config value, and a journald drop-in that restarts journald when it changes. v2 changes the values and adds fail2ban.",
+   "tags": [
+    "timezone",
+    "packages",
+    "template",
+    "systemd"
+   ]
+  },
+  "binary-service": {
+   "title": "Release binary as a service",
+   "summary": "Prometheus node_exporter from a pinned GitHub release tarball, checksum verified, run by a system user under a systemd unit. v2 upgrades to a newer pinned version, moves the port and drops a flag: the service restarts onto the new binary and the old download goes away.",
+   "tags": [
+    "download",
+    "checksum",
+    "systemd",
+    "users",
+    "upgrade",
+    "removal"
+   ]
+  },
+  "cron-logrotate": {
+   "title": "Scheduled jobs and log rotation",
+   "summary": "A backup script run nightly by cron, an hourly cleanup job, and a log directory with a logrotate policy. v2 moves the backup to another time, removes the cleanup job and keeps more rotated logs.",
+   "tags": [
+    "cron",
+    "logrotate",
+    "files",
+    "removal"
+   ]
+  },
+  "docker-compose": {
+   "title": "Docker Engine and a compose app",
+   "summary": "Docker Engine from Docker's own apt repository with its signing key pinned, a deploy user in the docker group, and a compose project kept running. v2 bumps the image tag and host port, recreating the container while keeping the previous image for rollback.",
+   "tags": [
+    "docker",
+    "apt-repository",
+    "containers",
+    "users"
+   ]
+  },
+  "firewall": {
+   "title": "ufw firewall",
+   "summary": "ufw enabled with incoming denied and outgoing allowed by default, and ssh, http and https open, without ever refusing a new ssh connection. v2 closes http and opens 8443/tcp to 10.0.0.0/8 only.",
+   "tags": [
+    "firewall",
+    "ufw",
+    "security",
+    "removal"
+   ]
+  },
+  "git-deploy": {
+   "title": "App deployed from git",
+   "summary": "A public repository cloned into a directory owned by a system user and kept on the tip of main, a build step run as that user whenever the checked-out commit changes, and a systemd service restarted after each build. v2 pins an older commit, which removes files from the working tree, and moves the service to another port.",
+   "tags": [
+    "git",
+    "deploy",
+    "build",
+    "systemd",
+    "users"
+   ]
+  },
+  "line-edits": {
+   "title": "Line and block edits in system files",
+   "summary": "Lines and a marked block edited in files the distribution owns, the rest of each file left as it was: two /etc/hosts entries in a block, a variable added to /etc/environment and the UMASK of /etc/login.defs changed in place. v2 updates the database address and changes the variable.",
+   "tags": [
+    "files",
+    "lines",
+    "blocks"
+   ]
+  },
+  "many-files": {
+   "title": "Many files from one template",
+   "summary": "One hundred config files rendered from a single template, each with its own name and port: the per-file cost of each tool. v2 changes the template, so every remaining file changes, and drops the last twenty sites, whose files must be deleted.",
+   "tags": [
+    "files",
+    "templates",
+    "loops",
+    "scale",
+    "removal"
+   ]
+  },
+  "nginx-site": {
+   "title": "nginx static site",
+   "summary": "Ubuntu's nginx serving one static site from a templated vhost, enabled by a symlink with the default site disabled, tested with nginx -t and reloaded (not restarted) when it changes. v2 moves the site to port 8080 under a new name, changes the page and adds a health file.",
+   "tags": [
+    "nginx",
+    "web",
+    "templates",
+    "symlinks",
+    "reload"
+   ]
+  },
+  "postgres": {
+   "title": "PostgreSQL server, role and databases",
+   "summary": "Ubuntu's PostgreSQL 16 with a login role whose password is a secret from the environment, a database it owns, a conf.d drop-in that needs a restart and a pg_hba.conf rule that needs only a reload. v2 adds a database and raises max_connections. Existing client access stays the same.",
+   "tags": [
+    "postgresql",
+    "database",
+    "secrets",
+    "restart",
+    "reload"
+   ]
+  },
+  "swap-sysctl": {
+   "title": "Swap file, sysctl and limits",
+   "summary": "A 1 GiB swap file active and in fstab, kernel parameters set live and persisted in a sysctl.d file, and an open-files limit for every user; the drift is live-only (a parameter set by hand, swap turned off). v2 retunes two parameters and raises the limit.",
+   "tags": [
+    "swap",
+    "sysctl",
+    "limits",
+    "live-state"
+   ]
+  },
+  "users-ssh": {
+   "title": "Users, SSH keys and sshd hardening",
+   "summary": "An admins group with passwordless sudo, users with their SSH keys, and an sshd hardening drop-in; both config files are validated before they are written and sshd is reloaded when its drop-in changes. v2 deletes a user, adds one, adds a key and changes a setting.",
+   "tags": [
+    "users",
+    "ssh",
+    "sudo",
+    "validation",
+    "reload",
+    "removal"
+   ]
+  },
+  "fleet": {
+   "title": "Fleet: users and SSH on 3 hosts",
+   "summary": "The users-ssh case's v1 applied to 3 fresh hosts at once, then again as a no-op. Every tool gets the hosts in one command: Ansible and pyinfra as a list on the command line, tend in a fleet file.",
+   "tags": [
+    "fleet",
+    "parallelism"
+   ],
+   "fleet_of": "users-ssh"
+  },
+  "fleet-roles": {
+   "title": "Fleet with roles: web and db hosts from a list",
+   "summary": "Three hosts that another tool lists in hosts.json, with a role each: accounts, a message of the day and the fleet's addresses on every host, nginx on the web hosts with a page that names the db host, Redis on the db host with a value of its group. The edit takes one host out of the web role, adds a user everywhere and changes the group's value.",
+   "tags": [
+    "fleet",
+    "roles",
+    "inventory",
+    "templates",
+    "removal"
+   ],
+   "fleet": {
+    "v1": [
+     {
+      "name": "web-1",
+      "role": "web"
+     },
+     {
+      "name": "web-2",
+      "role": "web"
+     },
+     {
+      "name": "db-1",
+      "role": "db"
+     }
+    ],
+    "v2": [
+     {
+      "name": "web-1",
+      "role": "web"
+     },
+     {
+      "name": "web-2",
+      "role": "spare"
+     },
+     {
+      "name": "db-1",
+      "role": "db"
+     }
+    ],
+    "drift": [
+     "web-1",
+     "db-1"
+    ]
+   }
+  }
+ },
+ "static": {
+  "app-instances": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 15
+      },
+      {
+       "path": "modules/instance/instance.service.tmpl",
+       "kind": "template",
+       "lines": 11
+      },
+      {
+       "path": "modules/instance/main.hcl",
+       "kind": "code",
+       "lines": 42
+      }
+     ],
+     "lines": {
+      "code": 57,
+      "template": 11,
+      "asset": 0
+     },
+     "lines_total": 68,
+     "chars": 1264,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 15
+      },
+      {
+       "path": "modules/instance/instance.service.tmpl",
+       "kind": "template",
+       "lines": 12
+      },
+      {
+       "path": "modules/instance/main.hcl",
+       "kind": "code",
+       "lines": 42
+      }
+     ],
+     "lines": {
+      "code": 57,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 69,
+     "chars": 1282,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 5,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 34
+      },
+      {
+       "path": "roles/instance/handlers/main.yml",
+       "kind": "code",
+       "lines": 5
+      },
+      {
+       "path": "roles/instance/tasks/main.yml",
+       "kind": "code",
+       "lines": 47
+      },
+      {
+       "path": "roles/instance/templates/instance.service.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 86,
+      "template": 11,
+      "asset": 0
+     },
+     "lines_total": 97,
+     "chars": 2261,
+     "units": 9,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.file": 2,
+      "ansible.builtin.systemd_service": 2,
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.template": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 43
+      },
+      {
+       "path": "roles/instance/handlers/main.yml",
+       "kind": "code",
+       "lines": 8
+      },
+      {
+       "path": "roles/instance/tasks/main.yml",
+       "kind": "code",
+       "lines": 47
+      },
+      {
+       "path": "roles/instance/tasks/remove.yml",
+       "kind": "code",
+       "lines": 23
+      },
+      {
+       "path": "roles/instance/templates/instance.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 121,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 133,
+     "chars": 3167,
+     "units": 14,
+     "escapes": 0,
+     "removals": 2,
+     "modules": {
+      "ansible.builtin.file": 3,
+      "ansible.builtin.systemd_service": 4,
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 2,
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.stat": 1
+     }
+    },
+    "v2_diff_lines": 46,
+    "removal_steps_added": 2
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 75
+      },
+      {
+       "path": "templates/instance.service.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 75,
+      "template": 11,
+      "asset": 0
+     },
+     "lines_total": 86,
+     "chars": 1733,
+     "units": 9,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.directory": 2,
+      "server.group": 1,
+      "server.user": 1,
+      "files.put": 2,
+      "files.template": 1,
+      "systemd.service": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 108
+      },
+      {
+       "path": "templates/instance.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 108,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 120,
+     "chars": 2345,
+     "units": 15,
+     "escapes": 0,
+     "removals": 4,
+     "modules": {
+      "files.directory": 3,
+      "server.group": 1,
+      "server.user": 2,
+      "files.put": 2,
+      "files.template": 1,
+      "systemd.service": 3,
+      "files.file": 2,
+      "systemd.daemon_reload": 1
+     }
+    },
+    "v2_diff_lines": 38,
+    "removal_steps_added": 4
+   }
+  },
+  "baseline": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      },
+      {
+       "path": "templates/motd.tmpl",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 36,
+     "chars": 677,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 38
+      },
+      {
+       "path": "templates/motd.tmpl",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 41,
+     "chars": 767,
+     "units": 7,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 13,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 48
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 48,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 51,
+     "chars": 933,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "community.general.timezone": 1,
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.systemd_service": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 54
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 54,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 57,
+     "chars": 1042,
+     "units": 7,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "community.general.timezone": 1,
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.systemd_service": 2,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.copy": 1
+     }
+    },
+    "v2_diff_lines": 12,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 55
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 55,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 58,
+     "chars": 1169,
+     "units": 7,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "server.timezone": 1,
+      "files.put": 2,
+      "apt.packages": 1,
+      "files.template": 1,
+      "files.directory": 1,
+      "systemd.service": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 61
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 61,
+      "template": 3,
+      "asset": 0
+     },
+     "lines_total": 64,
+     "chars": 1274,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "server.timezone": 1,
+      "files.put": 2,
+      "apt.packages": 1,
+      "systemd.service": 2,
+      "files.template": 1,
+      "files.directory": 1
+     }
+    },
+    "v2_diff_lines": 14,
+    "removal_steps_added": 0
+   }
+  },
+  "binary-service": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 38
+      },
+      {
+       "path": "templates/node_exporter.service.tmpl",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 52,
+     "chars": 1754,
+     "units": 5,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 38
+      },
+      {
+       "path": "templates/node_exporter.service.tmpl",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 52,
+     "chars": 1745,
+     "units": 5,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2_diff_lines": 8,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 70
+      },
+      {
+       "path": "templates/node_exporter.service.j2",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 70,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 84,
+     "chars": 2040,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.get_url": 1,
+      "ansible.builtin.unarchive": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 73
+      },
+      {
+       "path": "templates/node_exporter.service.j2",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 73,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 87,
+     "chars": 2155,
+     "units": 9,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 2,
+      "ansible.builtin.get_url": 1,
+      "ansible.builtin.unarchive": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2
+     }
+    },
+    "v2_diff_lines": 11,
+    "removal_steps_added": 1
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 77
+      },
+      {
+       "path": "templates/node_exporter.service.j2",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 77,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 91,
+     "chars": 2111,
+     "units": 9,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "server.group": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "files.download": 1,
+      "server.shell": 1,
+      "files.file": 1,
+      "files.template": 1,
+      "systemd.service": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 82
+      },
+      {
+       "path": "templates/node_exporter.service.j2",
+       "kind": "template",
+       "lines": 14
+      }
+     ],
+     "lines": {
+      "code": 82,
+      "template": 14,
+      "asset": 0
+     },
+     "lines_total": 96,
+     "chars": 2237,
+     "units": 10,
+     "escapes": 1,
+     "removals": 1,
+     "modules": {
+      "server.group": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "files.download": 1,
+      "files.file": 2,
+      "server.shell": 1,
+      "files.template": 1,
+      "systemd.service": 2
+     }
+    },
+    "v2_diff_lines": 13,
+    "removal_steps_added": 1
+   }
+  },
+  "cron-logrotate": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 39
+      }
+     ],
+     "lines": {
+      "code": 39,
+      "template": 0,
+      "asset": 6
+     },
+     "lines_total": 39,
+     "chars": 599,
+     "units": 5,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 0,
+      "asset": 6
+     },
+     "lines_total": 33,
+     "chars": 485,
+     "units": 4,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 10,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 48
+      }
+     ],
+     "lines": {
+      "code": 48,
+      "template": 0,
+      "asset": 6
+     },
+     "lines_total": 48,
+     "chars": 848,
+     "units": 5,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.cron": 2,
+      "ansible.builtin.file": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 46
+      }
+     ],
+     "lines": {
+      "code": 46,
+      "template": 0,
+      "asset": 6
+     },
+     "lines_total": 46,
+     "chars": 775,
+     "units": 5,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.cron": 2,
+      "ansible.builtin.file": 1
+     }
+    },
+    "v2_diff_lines": 12,
+    "removal_steps_added": 1
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 38
+      },
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "templates/bench-app.logrotate.j2",
+       "kind": "template",
+       "lines": 8
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 8,
+      "asset": 6
+     },
+     "lines_total": 46,
+     "chars": 822,
+     "units": 5,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.put": 1,
+      "crontab.crontab": 2,
+      "files.directory": 1,
+      "files.template": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 38
+      },
+      {
+       "path": "files/backup-etc",
+       "kind": "asset",
+       "lines": 6
+      },
+      {
+       "path": "templates/bench-app.logrotate.j2",
+       "kind": "template",
+       "lines": 8
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 8,
+      "asset": 6
+     },
+     "lines_total": 46,
+     "chars": 794,
+     "units": 5,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "files.put": 1,
+      "crontab.crontab": 2,
+      "files.directory": 1,
+      "files.template": 1
+     }
+    },
+    "v2_diff_lines": 10,
+    "removal_steps_added": 1
+   }
+  },
+  "docker-compose": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 60
+      },
+      {
+       "path": "templates/compose.yaml.tmpl",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 60,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 67,
+     "chars": 1237,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 60
+      },
+      {
+       "path": "templates/compose.yaml.tmpl",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 60,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 67,
+     "chars": 1237,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 66
+      },
+      {
+       "path": "templates/compose.yaml.j2",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 66,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 73,
+     "chars": 1449,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.deb822_repository": 1,
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.systemd_service": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.template": 1,
+      "community.docker.docker_compose_v2": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 66
+      },
+      {
+       "path": "templates/compose.yaml.j2",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 66,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 73,
+     "chars": 1449,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.deb822_repository": 1,
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.systemd_service": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.template": 1,
+      "community.docker.docker_compose_v2": 1
+     }
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 70
+      },
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "templates/compose.yaml.j2",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 70,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 77,
+     "chars": 1778,
+     "units": 9,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.put": 1,
+      "apt.sources_file": 1,
+      "apt.update": 1,
+      "apt.packages": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "files.template": 1,
+      "docker.compose": 1,
+      "systemd.service": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 70
+      },
+      {
+       "path": "files/docker.asc",
+       "kind": "asset",
+       "lines": 61
+      },
+      {
+       "path": "templates/compose.yaml.j2",
+       "kind": "template",
+       "lines": 7
+      }
+     ],
+     "lines": {
+      "code": 70,
+      "template": 7,
+      "asset": 61
+     },
+     "lines_total": 77,
+     "chars": 1778,
+     "units": 9,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.put": 1,
+      "apt.sources_file": 1,
+      "apt.update": 1,
+      "apt.packages": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "files.template": 1,
+      "docker.compose": 1,
+      "systemd.service": 1
+     }
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   }
+  },
+  "firewall": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 22
+      }
+     ],
+     "lines": {
+      "code": 22,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 22,
+     "chars": 401,
+     "units": 4,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 27
+      }
+     ],
+     "lines": {
+      "code": 27,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 27,
+     "chars": 500,
+     "units": 5,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 9,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 27
+      }
+     ],
+     "lines": {
+      "code": 27,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 27,
+     "chars": 472,
+     "units": 4,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "community.general.ufw": 3
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 38
+      }
+     ],
+     "lines": {
+      "code": 38,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 38,
+     "chars": 652,
+     "units": 6,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "community.general.ufw": 5
+     }
+    },
+    "v2_diff_lines": 15,
+    "removal_steps_added": 1
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 36
+      }
+     ],
+     "lines": {
+      "code": 36,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 36,
+     "chars": 840,
+     "units": 4,
+     "escapes": 3,
+     "removals": 0,
+     "modules": {
+      "apt.packages": 1,
+      "server.shell": 3
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 45
+      }
+     ],
+     "lines": {
+      "code": 45,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 45,
+     "chars": 1018,
+     "units": 5,
+     "escapes": 4,
+     "removals": 1,
+     "modules": {
+      "apt.packages": 1,
+      "server.shell": 4
+     }
+    },
+    "v2_diff_lines": 11,
+    "removal_steps_added": 1
+   }
+  },
+  "fleet-roles": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "base/files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "base/main.hcl",
+       "kind": "code",
+       "lines": 59
+      },
+      {
+       "path": "base/templates/motd.tmpl",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "db/main.hcl",
+       "kind": "code",
+       "lines": 22
+      },
+      {
+       "path": "db/templates/redis.conf.tmpl",
+       "kind": "template",
+       "lines": 8
+      },
+      {
+       "path": "fleet.hcl",
+       "kind": "code",
+       "lines": 16
+      },
+      {
+       "path": "web/main.hcl",
+       "kind": "code",
+       "lines": 32
+      },
+      {
+       "path": "web/templates/fleet.conf.tmpl",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "web/templates/index.html.tmpl",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 129,
+      "template": 18,
+      "asset": 1
+     },
+     "lines_total": 147,
+     "chars": 2718,
+     "units": 17,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "base/files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "base/files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "base/main.hcl",
+       "kind": "code",
+       "lines": 59
+      },
+      {
+       "path": "base/templates/motd.tmpl",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "db/main.hcl",
+       "kind": "code",
+       "lines": 22
+      },
+      {
+       "path": "db/templates/redis.conf.tmpl",
+       "kind": "template",
+       "lines": 8
+      },
+      {
+       "path": "fleet.hcl",
+       "kind": "code",
+       "lines": 17
+      },
+      {
+       "path": "web/main.hcl",
+       "kind": "code",
+       "lines": 32
+      },
+      {
+       "path": "web/templates/fleet.conf.tmpl",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "web/templates/index.html.tmpl",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 130,
+      "template": 18,
+      "asset": 2
+     },
+     "lines_total": 148,
+     "chars": 2741,
+     "units": 17,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2_diff_lines": 6,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "group_vars/all.yml",
+       "kind": "code",
+       "lines": 2
+      },
+      {
+       "path": "group_vars/db.yml",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "inventory.py",
+       "kind": "code",
+       "lines": 12
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 15
+      },
+      {
+       "path": "roles/common/files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "roles/common/tasks/main.yml",
+       "kind": "code",
+       "lines": 41
+      },
+      {
+       "path": "roles/common/templates/motd.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "roles/db/handlers/main.yml",
+       "kind": "code",
+       "lines": 4
+      },
+      {
+       "path": "roles/db/tasks/main.yml",
+       "kind": "code",
+       "lines": 19
+      },
+      {
+       "path": "roles/db/templates/redis.conf.j2",
+       "kind": "template",
+       "lines": 8
+      },
+      {
+       "path": "roles/web/handlers/main.yml",
+       "kind": "code",
+       "lines": 9
+      },
+      {
+       "path": "roles/web/tasks/main.yml",
+       "kind": "code",
+       "lines": 33
+      },
+      {
+       "path": "roles/web/templates/fleet.conf.j2",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "roles/web/templates/index.html.j2",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 136,
+      "template": 18,
+      "asset": 1
+     },
+     "lines_total": 154,
+     "chars": 3151,
+     "units": 17,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.posix.authorized_key": 1,
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.template": 4,
+      "ansible.builtin.blockinfile": 1,
+      "ansible.builtin.systemd_service": 4,
+      "ansible.builtin.apt": 2,
+      "ansible.builtin.command": 1,
+      "ansible.builtin.file": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "group_vars/all.yml",
+       "kind": "code",
+       "lines": 3
+      },
+      {
+       "path": "group_vars/db.yml",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "inventory.py",
+       "kind": "code",
+       "lines": 12
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 23
+      },
+      {
+       "path": "roles/common/files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "roles/common/files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "roles/common/tasks/main.yml",
+       "kind": "code",
+       "lines": 41
+      },
+      {
+       "path": "roles/common/templates/motd.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "roles/db/handlers/main.yml",
+       "kind": "code",
+       "lines": 4
+      },
+      {
+       "path": "roles/db/tasks/main.yml",
+       "kind": "code",
+       "lines": 19
+      },
+      {
+       "path": "roles/db/templates/redis.conf.j2",
+       "kind": "template",
+       "lines": 8
+      },
+      {
+       "path": "roles/web/handlers/main.yml",
+       "kind": "code",
+       "lines": 9
+      },
+      {
+       "path": "roles/web/tasks/main.yml",
+       "kind": "code",
+       "lines": 33
+      },
+      {
+       "path": "roles/web/tasks/remove.yml",
+       "kind": "code",
+       "lines": 11
+      },
+      {
+       "path": "roles/web/templates/fleet.conf.j2",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "roles/web/templates/index.html.j2",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 156,
+      "template": 18,
+      "asset": 2
+     },
+     "lines_total": 174,
+     "chars": 3492,
+     "units": 19,
+     "escapes": 1,
+     "removals": 2,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.posix.authorized_key": 1,
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.template": 4,
+      "ansible.builtin.blockinfile": 1,
+      "ansible.builtin.systemd_service": 4,
+      "ansible.builtin.apt": 3,
+      "ansible.builtin.command": 1,
+      "ansible.builtin.file": 2
+     }
+    },
+    "v2_diff_lines": 23,
+    "removal_steps_added": 2
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 6
+      },
+      {
+       "path": "files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "group_data/all.py",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "group_data/db.py",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "inventory.py",
+       "kind": "code",
+       "lines": 6
+      },
+      {
+       "path": "tasks/base.py",
+       "kind": "code",
+       "lines": 55
+      },
+      {
+       "path": "tasks/db.py",
+       "kind": "code",
+       "lines": 27
+      },
+      {
+       "path": "tasks/web.py",
+       "kind": "code",
+       "lines": 50
+      },
+      {
+       "path": "templates/fleet.conf.j2",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "templates/index.html.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "templates/redis.conf.j2",
+       "kind": "template",
+       "lines": 8
+      }
+     ],
+     "lines": {
+      "code": 146,
+      "template": 18,
+      "asset": 1
+     },
+     "lines_total": 164,
+     "chars": 3427,
+     "units": 18,
+     "escapes": 2,
+     "removals": 0,
+     "modules": {
+      "server.group": 1,
+      "files.file": 1,
+      "files.template": 4,
+      "files.block": 1,
+      "server.user": 1,
+      "files.put": 1,
+      "server.shell": 2,
+      "apt.packages": 2,
+      "systemd.service": 4,
+      "files.directory": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 8
+      },
+      {
+       "path": "files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/deploy.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "group_data/all.py",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "group_data/db.py",
+       "kind": "code",
+       "lines": 1
+      },
+      {
+       "path": "inventory.py",
+       "kind": "code",
+       "lines": 6
+      },
+      {
+       "path": "tasks/base.py",
+       "kind": "code",
+       "lines": 55
+      },
+      {
+       "path": "tasks/db.py",
+       "kind": "code",
+       "lines": 27
+      },
+      {
+       "path": "tasks/web.py",
+       "kind": "code",
+       "lines": 50
+      },
+      {
+       "path": "tasks/web_absent.py",
+       "kind": "code",
+       "lines": 16
+      },
+      {
+       "path": "templates/fleet.conf.j2",
+       "kind": "template",
+       "lines": 6
+      },
+      {
+       "path": "templates/index.html.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "templates/motd.j2",
+       "kind": "template",
+       "lines": 2
+      },
+      {
+       "path": "templates/redis.conf.j2",
+       "kind": "template",
+       "lines": 8
+      }
+     ],
+     "lines": {
+      "code": 164,
+      "template": 18,
+      "asset": 2
+     },
+     "lines_total": 182,
+     "chars": 3753,
+     "units": 21,
+     "escapes": 2,
+     "removals": 3,
+     "modules": {
+      "server.group": 1,
+      "files.file": 2,
+      "files.template": 4,
+      "files.block": 1,
+      "server.user": 1,
+      "files.put": 1,
+      "server.shell": 2,
+      "apt.packages": 3,
+      "systemd.service": 4,
+      "files.directory": 2
+     }
+    },
+    "v2_diff_lines": 23,
+    "removal_steps_added": 3
+   }
+  },
+  "git-deploy": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      },
+      {
+       "path": "templates/spoon.service.tmpl",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 45,
+     "chars": 904,
+     "units": 5,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      },
+      {
+       "path": "templates/spoon.service.tmpl",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 45,
+     "chars": 940,
+     "units": 5,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2_diff_lines": 6,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 74
+      },
+      {
+       "path": "templates/spoon.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 74,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 86,
+     "chars": 1520,
+     "units": 10,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.git": 1,
+      "ansible.builtin.stat": 1,
+      "ansible.builtin.shell": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 74
+      },
+      {
+       "path": "templates/spoon.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 74,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 86,
+     "chars": 1556,
+     "units": 10,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.builtin.file": 1,
+      "ansible.builtin.git": 1,
+      "ansible.builtin.stat": 1,
+      "ansible.builtin.shell": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2
+     }
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 72
+      },
+      {
+       "path": "templates/spoon.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 72,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 84,
+     "chars": 1535,
+     "units": 10,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "apt.packages": 1,
+      "server.group": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "git.repo": 1,
+      "server.shell": 1,
+      "files.template": 1,
+      "systemd.daemon_reload": 1,
+      "systemd.service": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 83
+      },
+      {
+       "path": "templates/spoon.service.j2",
+       "kind": "template",
+       "lines": 12
+      }
+     ],
+     "lines": {
+      "code": 83,
+      "template": 12,
+      "asset": 0
+     },
+     "lines_total": 95,
+     "chars": 1885,
+     "units": 11,
+     "escapes": 2,
+     "removals": 0,
+     "modules": {
+      "apt.packages": 1,
+      "server.group": 1,
+      "server.user": 1,
+      "files.directory": 1,
+      "server.shell": 2,
+      "files.template": 1,
+      "systemd.daemon_reload": 1,
+      "systemd.service": 2,
+      "git.repo": 1
+     }
+    },
+    "v2_diff_lines": 23,
+    "removal_steps_added": 0
+   }
+  },
+  "line-edits": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 18
+      }
+     ],
+     "lines": {
+      "code": 18,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 18,
+     "chars": 293,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 18
+      }
+     ],
+     "lines": {
+      "code": 18,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 18,
+     "chars": 290,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 21
+      }
+     ],
+     "lines": {
+      "code": 21,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 21,
+     "chars": 457,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.blockinfile": 1,
+      "ansible.builtin.lineinfile": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 21
+      }
+     ],
+     "lines": {
+      "code": 21,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 21,
+     "chars": 454,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.blockinfile": 1,
+      "ansible.builtin.lineinfile": 2
+     }
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 22
+      }
+     ],
+     "lines": {
+      "code": 22,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 22,
+     "chars": 421,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.block": 1,
+      "files.line": 2
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 22
+      }
+     ],
+     "lines": {
+      "code": 22,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 22,
+     "chars": 418,
+     "units": 3,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.block": 1,
+      "files.line": 2
+     }
+    },
+    "v2_diff_lines": 4,
+    "removal_steps_added": 0
+   }
+  },
+  "many-files": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 14
+      },
+      {
+       "path": "templates/site.conf.tmpl",
+       "kind": "template",
+       "lines": 5
+      }
+     ],
+     "lines": {
+      "code": 14,
+      "template": 5,
+      "asset": 0
+     },
+     "lines_total": 19,
+     "chars": 380,
+     "units": 2,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 14
+      },
+      {
+       "path": "templates/site.conf.tmpl",
+       "kind": "template",
+       "lines": 6
+      }
+     ],
+     "lines": {
+      "code": 14,
+      "template": 6,
+      "asset": 0
+     },
+     "lines_total": 20,
+     "chars": 428,
+     "units": 2,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 5,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 22
+      },
+      {
+       "path": "templates/site.conf.j2",
+       "kind": "template",
+       "lines": 5
+      }
+     ],
+     "lines": {
+      "code": 22,
+      "template": 5,
+      "asset": 0
+     },
+     "lines_total": 27,
+     "chars": 536,
+     "units": 2,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.file": 1,
+      "ansible.builtin.template": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 27
+      },
+      {
+       "path": "templates/site.conf.j2",
+       "kind": "template",
+       "lines": 6
+      }
+     ],
+     "lines": {
+      "code": 27,
+      "template": 6,
+      "asset": 0
+     },
+     "lines_total": 33,
+     "chars": 753,
+     "units": 3,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.file": 2,
+      "ansible.builtin.template": 1
+     }
+    },
+    "v2_diff_lines": 10,
+    "removal_steps_added": 1
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 22
+      },
+      {
+       "path": "templates/site.conf.j2",
+       "kind": "template",
+       "lines": 5
+      }
+     ],
+     "lines": {
+      "code": 22,
+      "template": 5,
+      "asset": 0
+     },
+     "lines_total": 27,
+     "chars": 516,
+     "units": 2,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "files.directory": 1,
+      "files.template": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 29
+      },
+      {
+       "path": "templates/site.conf.j2",
+       "kind": "template",
+       "lines": 6
+      }
+     ],
+     "lines": {
+      "code": 29,
+      "template": 6,
+      "asset": 0
+     },
+     "lines_total": 35,
+     "chars": 718,
+     "units": 3,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "files.directory": 1,
+      "files.template": 1,
+      "files.file": 1
+     }
+    },
+    "v2_diff_lines": 12,
+    "removal_steps_added": 1
+   }
+  },
+  "nginx-site": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 39
+      },
+      {
+       "path": "templates/bench.conf.tmpl",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 39,
+      "template": 11,
+      "asset": 12
+     },
+     "lines_total": 50,
+     "chars": 893,
+     "units": 8,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/health",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 39
+      },
+      {
+       "path": "templates/bench.conf.tmpl",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 39,
+      "template": 11,
+      "asset": 13
+     },
+     "lines_total": 50,
+     "chars": 902,
+     "units": 8,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2_diff_lines": 9,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 64
+      },
+      {
+       "path": "templates/bench.conf.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 64,
+      "template": 11,
+      "asset": 12
+     },
+     "lines_total": 75,
+     "chars": 1323,
+     "units": 9,
+     "escapes": 1,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.file": 3,
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2,
+      "ansible.builtin.command": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/health",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 65
+      },
+      {
+       "path": "templates/bench.conf.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 65,
+      "template": 11,
+      "asset": 13
+     },
+     "lines_total": 76,
+     "chars": 1330,
+     "units": 9,
+     "escapes": 1,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.file": 3,
+      "ansible.builtin.copy": 1,
+      "ansible.builtin.template": 1,
+      "ansible.builtin.systemd_service": 2,
+      "ansible.builtin.command": 1
+     }
+    },
+    "v2_diff_lines": 8,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 62
+      },
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "templates/bench.conf.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 62,
+      "template": 11,
+      "asset": 12
+     },
+     "lines_total": 73,
+     "chars": 1337,
+     "units": 9,
+     "escapes": 1,
+     "removals": 1,
+     "modules": {
+      "apt.packages": 1,
+      "files.directory": 1,
+      "files.template": 1,
+      "files.link": 2,
+      "server.shell": 1,
+      "systemd.service": 2,
+      "files.put": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 62
+      },
+      {
+       "path": "files/health",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/index.html",
+       "kind": "asset",
+       "lines": 10
+      },
+      {
+       "path": "files/robots.txt",
+       "kind": "asset",
+       "lines": 2
+      },
+      {
+       "path": "templates/bench.conf.j2",
+       "kind": "template",
+       "lines": 11
+      }
+     ],
+     "lines": {
+      "code": 62,
+      "template": 11,
+      "asset": 13
+     },
+     "lines_total": 73,
+     "chars": 1346,
+     "units": 9,
+     "escapes": 1,
+     "removals": 1,
+     "modules": {
+      "apt.packages": 1,
+      "files.directory": 1,
+      "files.template": 1,
+      "files.link": 2,
+      "server.shell": 1,
+      "systemd.service": 2,
+      "files.put": 1
+     }
+    },
+    "v2_diff_lines": 9,
+    "removal_steps_added": 0
+   }
+  },
+  "postgres": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 39
+      }
+     ],
+     "lines": {
+      "code": 39,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 39,
+     "chars": 851,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 40
+      }
+     ],
+     "lines": {
+      "code": 40,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 40,
+     "chars": 889,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 7,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 58
+      }
+     ],
+     "lines": {
+      "code": 58,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 58,
+     "chars": 1284,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.copy": 1,
+      "community.postgresql.postgresql_pg_hba": 1,
+      "ansible.builtin.systemd_service": 3,
+      "community.postgresql.postgresql_user": 1,
+      "community.postgresql.postgresql_db": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 61
+      }
+     ],
+     "lines": {
+      "code": 61,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 61,
+     "chars": 1312,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.apt": 1,
+      "ansible.builtin.copy": 1,
+      "community.postgresql.postgresql_pg_hba": 1,
+      "ansible.builtin.systemd_service": 3,
+      "community.postgresql.postgresql_user": 1,
+      "community.postgresql.postgresql_db": 1
+     }
+    },
+    "v2_diff_lines": 11,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 52
+      },
+      {
+       "path": "templates/90-bench.conf.j2",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 52,
+      "template": 2,
+      "asset": 0
+     },
+     "lines_total": 54,
+     "chars": 1138,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "apt.packages": 1,
+      "files.template": 1,
+      "files.line": 1,
+      "systemd.service": 3,
+      "postgres.role": 1,
+      "postgres.database": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 53
+      },
+      {
+       "path": "templates/90-bench.conf.j2",
+       "kind": "template",
+       "lines": 2
+      }
+     ],
+     "lines": {
+      "code": 53,
+      "template": 2,
+      "asset": 0
+     },
+     "lines_total": 55,
+     "chars": 1174,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "apt.packages": 1,
+      "files.template": 1,
+      "files.line": 1,
+      "systemd.service": 3,
+      "postgres.role": 1,
+      "postgres.database": 1
+     }
+    },
+    "v2_diff_lines": 7,
+    "removal_steps_added": 0
+   }
+  },
+  "swap-sysctl": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 33,
+     "chars": 587,
+     "units": 4,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 33
+      }
+     ],
+     "lines": {
+      "code": 33,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 33,
+     "chars": 589,
+     "units": 4,
+     "escapes": 1,
+     "removals": 0
+    },
+    "v2_diff_lines": 6,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 51
+      }
+     ],
+     "lines": {
+      "code": 51,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 51,
+     "chars": 1146,
+     "units": 7,
+     "escapes": 3,
+     "removals": 0,
+     "modules": {
+      "community.general.filesize": 1,
+      "ansible.builtin.command": 3,
+      "ansible.posix.mount": 1,
+      "ansible.posix.sysctl": 1,
+      "community.general.pam_limits": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 51
+      }
+     ],
+     "lines": {
+      "code": 51,
+      "template": 0,
+      "asset": 0
+     },
+     "lines_total": 51,
+     "chars": 1148,
+     "units": 7,
+     "escapes": 3,
+     "removals": 0,
+     "modules": {
+      "community.general.filesize": 1,
+      "ansible.builtin.command": 3,
+      "ansible.posix.mount": 1,
+      "ansible.posix.sysctl": 1,
+      "community.general.pam_limits": 1
+     }
+    },
+    "v2_diff_lines": 6,
+    "removal_steps_added": 0
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 55
+      },
+      {
+       "path": "templates/limits.conf.j2",
+       "kind": "template",
+       "lines": 4
+      },
+      {
+       "path": "templates/sysctl.conf.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 55,
+      "template": 7,
+      "asset": 0
+     },
+     "lines_total": 62,
+     "chars": 1274,
+     "units": 6,
+     "escapes": 2,
+     "removals": 0,
+     "modules": {
+      "files.line": 1,
+      "files.template": 2,
+      "server.shell": 2,
+      "server.sysctl": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 55
+      },
+      {
+       "path": "templates/limits.conf.j2",
+       "kind": "template",
+       "lines": 4
+      },
+      {
+       "path": "templates/sysctl.conf.j2",
+       "kind": "template",
+       "lines": 3
+      }
+     ],
+     "lines": {
+      "code": 55,
+      "template": 7,
+      "asset": 0
+     },
+     "lines_total": 62,
+     "chars": 1276,
+     "units": 6,
+     "escapes": 2,
+     "removals": 0,
+     "modules": {
+      "files.line": 1,
+      "files.template": 2,
+      "server.shell": 2,
+      "server.sysctl": 1
+     }
+    },
+    "v2_diff_lines": 6,
+    "removal_steps_added": 0
+   }
+  },
+  "users-ssh": {
+   "tend": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/bob.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 60
+      }
+     ],
+     "lines": {
+      "code": 60,
+      "template": 0,
+      "asset": 2
+     },
+     "lines_total": 60,
+     "chars": 1079,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/alice-2.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "main.hcl",
+       "kind": "code",
+       "lines": 60
+      }
+     ],
+     "lines": {
+      "code": 60,
+      "template": 0,
+      "asset": 3
+     },
+     "lines_total": 60,
+     "chars": 1097,
+     "units": 8,
+     "escapes": 0,
+     "removals": 0
+    },
+    "v2_diff_lines": 9,
+    "removal_steps_added": 0
+   },
+   "ansible": {
+    "v1": {
+     "files": [
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/bob.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 54
+      }
+     ],
+     "lines": {
+      "code": 54,
+      "template": 0,
+      "asset": 2
+     },
+     "lines_total": 54,
+     "chars": 1048,
+     "units": 6,
+     "escapes": 0,
+     "removals": 0,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 1,
+      "ansible.posix.authorized_key": 1,
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.systemd_service": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "files/alice-2.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "playbook.yml",
+       "kind": "code",
+       "lines": 63
+      }
+     ],
+     "lines": {
+      "code": 63,
+      "template": 0,
+      "asset": 3
+     },
+     "lines_total": 63,
+     "chars": 1192,
+     "units": 7,
+     "escapes": 0,
+     "removals": 1,
+     "modules": {
+      "ansible.builtin.group": 1,
+      "ansible.builtin.user": 2,
+      "ansible.posix.authorized_key": 1,
+      "ansible.builtin.copy": 2,
+      "ansible.builtin.systemd_service": 1
+     }
+    },
+    "v2_diff_lines": 18,
+    "removal_steps_added": 1
+   },
+   "pyinfra": {
+    "v1": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 72
+      },
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/bob.pub",
+       "kind": "asset",
+       "lines": 1
+      }
+     ],
+     "lines": {
+      "code": 72,
+      "template": 0,
+      "asset": 2
+     },
+     "lines_total": 72,
+     "chars": 1417,
+     "units": 6,
+     "escapes": 1,
+     "removals": 0,
+     "modules": {
+      "server.group": 1,
+      "files.file": 1,
+      "server.user": 1,
+      "systemd.service": 1,
+      "files.put": 1,
+      "server.shell": 1
+     }
+    },
+    "v2": {
+     "files": [
+      {
+       "path": "deploy.py",
+       "kind": "code",
+       "lines": 84
+      },
+      {
+       "path": "files/alice-2.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/alice.pub",
+       "kind": "asset",
+       "lines": 1
+      },
+      {
+       "path": "files/carol.pub",
+       "kind": "asset",
+       "lines": 1
+      }
+     ],
+     "lines": {
+      "code": 84,
+      "template": 0,
+      "asset": 3
+     },
+     "lines_total": 84,
+     "chars": 1634,
+     "units": 8,
+     "escapes": 1,
+     "removals": 2,
+     "modules": {
+      "server.group": 1,
+      "files.file": 1,
+      "server.user": 2,
+      "files.directory": 1,
+      "systemd.service": 1,
+      "files.put": 1,
+      "server.shell": 1
+     }
+    },
+    "v2_diff_lines": 21,
+    "removal_steps_added": 2
+   }
+  }
+ },
+ "finished": "2026-12-31T11:22:05+00:00",
+ "completed": 135,
+ "expected": 135
+}

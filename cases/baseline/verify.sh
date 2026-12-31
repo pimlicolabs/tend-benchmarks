@@ -6,8 +6,8 @@ set -u
 
 version=${1:-}
 case "$version" in
-  v1) tz=Europe/Berlin role=web max=200M installed=(unzip zip iotop acl) absent=() ;;
-  v2) tz=UTC role=api max=500M installed=(unzip zip acl fail2ban) absent=(iotop) ;;
+  v1) tz=Europe/Berlin role=web max=200M installed=(unzip zip iotop acl) ;;
+  v2) tz=Etc/UTC role=api max=500M installed=(unzip zip iotop acl fail2ban) ;;
   *) echo "usage: verify.sh v1|v2" >&2; exit 2 ;;
 esac
 
@@ -40,10 +40,6 @@ expect "timedatectl reports timezone $tz" "$tz" "$(timedatectl show -p Timezone 
 # Packages.
 for p in "${installed[@]}"; do
   expect "package $p installed" installed "$(pkg_status "$p")"
-done
-for p in "${absent[@]}"; do
-  s=$(pkg_status "$p")
-  if [ "$s" != installed ]; then ok "package $p not installed"; else fail "package $p not installed (got: $s)"; fi
 done
 
 # /etc/motd, rendered with the host's own hostname and the role.

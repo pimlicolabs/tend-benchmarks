@@ -7,7 +7,7 @@ targets, all the same size, in the same region.
     droplet does not slow one tool only.
   - A controller runs one scenario at a time; the lanes run at the same time.
     While a scenario runs, the lane's other targets are rebuilt from the
-    fresh image, so every scenario starts on a just-prepared host.
+    fresh image. A fresh preview and first deploy each get clean targets.
   - With --reuse <run>, only tend runs, on the lanes it would have had, and the
     other tools' scenarios come from that run, marked with its id.
   - Jobs go repetition by repetition, so a run stopped early still covers
@@ -26,7 +26,7 @@ import threading
 import time
 import traceback
 
-from . import do, ssh, static, targets, tools
+from . import do, scenario, ssh, static, targets, tools
 from .paths import RESULTS, ROOT, case_meta, config, list_cases
 
 REMOTE = "/root/bench"
@@ -190,14 +190,13 @@ class Lane:
             time.sleep(10 * (attempt + 1))
         return False
 
-    def _scenario(self, tool, case, rep, hosts):
-        tag = f"{tool}/{case}/rep{rep}"
+    def _phase(self, tool, case, rep, hosts, phase):
         ips = ",".join(h["ip"] for h in hosts)
-        rdir = f"{REMOTE}/out/{tool}/{case}/rep{rep}"
+        rdir = f"{REMOTE}/out/{tool}/{case}/rep{rep}/{phase}"
         cmd = (f"cd {REMOTE} && rm -rf {rdir} && mkdir -p {rdir} && ./bench scenario {tool} {case} {ips} "
-               f"--json {rdir}/result.json --logdir {rdir}/logs")
+               f"--phase {phase} --json {rdir}/result.json --logdir {rdir}/logs")
         p = self._ctl(cmd, timeout=self.cfg["step_timeout"] * 12, check=False)
-        local = os.path.join(self.run.outdir, "logs", tool, case, f"rep{rep}")
+        local = os.path.join(self.run.outdir, "logs", tool, case, f"rep{rep}", phase)
         os.makedirs(local, exist_ok=True)
         with open(os.path.join(local, "console.log"), "w") as f:
             f.write(p.stdout)
@@ -208,11 +207,39 @@ class Lane:
         except (FileNotFoundError, json.JSONDecodeError):
             result = {"case": case, "tool": tool, "steps": [],
                       "error": ("" if pulled else "could not copy the result from the controller\n") + p.stdout[-3000:]}
-        result.update({"rep": rep, "lane": self.name, "controller": self.controller["name"],
-                       "targets": [h["name"] for h in hosts]})
+        result["targets"] = [h["name"] for h in hosts]
+        return result
+
+    def _scenario(self, tool, case, rep, n, last):
+        tag = f"{tool}/{case}/rep{rep}"
+        # Never deploy to a host warmed by a dry run. Return its slot to the
+        # queue only after a rebuild, even with a one-host pool or a fleet.
+        phases = ["deploy"] if "fleet_of" in case_meta(case) else ["preview", "deploy"]
+        preview = None
+        for phase in phases:
+            hosts = self._take(n)
+            if hosts is None:
+                self.run.missing(tool, case, rep, "target pool too small")
+                return
+            try:
+                result = self._phase(tool, case, rep, hosts, phase)
+            finally:
+                if not last or phase == "preview":
+                    for h in hosts:
+                        threading.Thread(target=self._rebuild, args=(h,), daemon=True).start()
+            if "error" in result:
+                break
+            if phase == "preview":
+                preview = result
+        if preview:
+            result["steps"] = preview["steps"] + result["steps"]
+            result["preview"] = {k: preview[k] for k in ("started", "hosts", "targets", "steal_pct")}
+        result.update(rep=rep, lane=self.name, controller=self.controller["name"],
+                      summary=scenario.summarize(result))
         self.run.save(result)
-        bad = [k for k, v in (result.get("summary") or {}).items() if not v]
+        bad = [k for k, v in (result.get("summary") or {}).items() if v is False]
         log(f"{self.name}: {tag} done" + (f", false: {', '.join(bad)}" if bad else "")
+            + (", drift preview unassessed" if result["summary"].get("drift_detected", True) is None else "")
             + (f" ERROR: {result['error'][:200]}" if "error" in result else ""))
 
     def work(self):
@@ -221,19 +248,11 @@ class Lane:
         try:
             todo = list(self.jobs())
             for k, (tool, case, rep, n) in enumerate(todo):
-                hosts = self._take(n)
-                if hosts is None:
-                    log(f"{self.name}: skipping {tool}/{case}/rep{rep}: needs {n} targets, pool has {len(self.pool)}")
-                    self.run.missing(tool, case, rep, f"{self.name} pool too small")
-                    continue
                 try:
-                    self._scenario(tool, case, rep, hosts)
+                    self._scenario(tool, case, rep, n, last=k + 1 == len(todo))
                 except Exception:
                     log(f"{self.name}: {tool}/{case}/rep{rep} crashed:\n{traceback.format_exc()}")
                     self.run.missing(tool, case, rep, "harness crash")
-                if k + 1 < len(todo):
-                    for h in hosts:
-                        threading.Thread(target=self._rebuild, args=(h,), daemon=True).start()
         except Exception:
             log(f"{self.name}: crashed:\n{traceback.format_exc()}")
 
@@ -258,6 +277,8 @@ def reusable(run_id, cases, reps, cfg, image):
         why.append("changed since: " + ", ".join(changed))
     if targets.PREP not in _git("show", f"{old['bench_commit']}:harness/targets.py"):
         why.append("the targets are prepared differently")
+    if not old.get("separate_preview"):
+        why.append("first deploy followed a preview on the same target")
     if old.get("bench_dirty"):
         why.append("it ran from uncommitted changes")
     for t in names:
@@ -307,6 +328,7 @@ class Run:
             "bench_dirty": bool(_git("status", "--porcelain", "--", "cases", "harness", "tools", "bench.json")),
             "environment": {k: self.cfg[k] for k in ("region", "image", "target_size", "controller_size",
                                                       "pool_size", "fleet_hosts")},
+            "separate_preview": True,
             "design": "latin-square: lane i runs tool (i + rep - 1) mod n",
             "reps": self.reps,
             "cases": self.single + self.fleet,

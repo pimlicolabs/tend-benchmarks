@@ -1,5 +1,5 @@
 {
   "title": "Users, SSH keys and sshd hardening",
   "summary": "An admins group with passwordless sudo, users with their SSH keys, and an sshd hardening drop-in; both config files are validated before they are written and sshd is reloaded when its drop-in changes. v2 deletes a user, adds one, adds a key and changes a setting.",
-  "tags": ["users", "ssh", "sudo", "validation", "reload"]
+  "tags": ["users", "ssh", "sudo", "validation", "reload", "removal"]
 }

@@ -59,7 +59,3 @@ cmp -s "$tmp/compose.yaml" /opt/whoami/compose.yaml ||
 
 cd /opt/whoami
 docker compose up -d --remove-orphans
-
-if [ "$ver" = v2 ] && docker image inspect traefik/whoami:v1.10.4 >/dev/null 2>&1; then
-  docker image rm traefik/whoami:v1.10.4
-fi

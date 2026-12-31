@@ -1,5 +1,6 @@
 - name: Docker Engine and a compose app
   hosts: all
+  gather_subset: ['!all']
 
   vars:
     whoami_image: traefik/whoami:v1.10.4

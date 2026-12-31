@@ -18,8 +18,11 @@ cases/<id>/
 ```
 
 `v2/` is a full copy of `v1/` edited the way a person would edit their
-config to reach the v2 state, including whatever the tool needs to remove
-what v1 created. Applying v2 always happens on a host in the v1 state.
+config to reach the v2 state. Apply it on a host in the v1 state. Include
+additions, upgrades and plain settings changes in the suite. Tag a case
+`removal` in `case.json` only if v2 drops a managed resource. Replacing
+the contents of an existing resource is an update. Check retained resources
+as well as anything that must disappear.
 
 ## Scripts
 
@@ -30,7 +33,7 @@ so they cannot read other files from the case directory.
   and exits non-zero when any check fails. It checks only the observable end
   state, never how it was reached: no tool-specific paths, markers or state
   files; where the spec allows several equivalent forms (root's crontab or
-  `/etc/cron.d`), it accepts each. v2 checks include the removals. It must not
+  `/etc/cron.d`), it accepts each. v2 checks include any removals. It must not
   change the host and should finish in seconds.
 - `drift.sh` makes the case's hand edits. Every edit must make `verify.sh v1`
   fail, so that "drift fixed" is measurable. It must never break ssh for `bench`.

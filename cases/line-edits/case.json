@@ -1,5 +1,5 @@
 {
   "title": "Line and block edits in system files",
-  "summary": "Lines and a marked block edited in files the distribution owns, the rest of each file left as it was: two /etc/hosts entries in a block, a variable added to /etc/environment and the UMASK of /etc/login.defs changed in place. v2 moves one host entry, removes the other and changes the variable.",
-  "tags": ["files", "lines", "blocks", "removal"]
+  "summary": "Lines and a marked block edited in files the distribution owns, the rest of each file left as it was: two /etc/hosts entries in a block, a variable added to /etc/environment and the UMASK of /etc/login.defs changed in place. v2 updates the database address and changes the variable.",
+  "tags": ["files", "lines", "blocks"]
 }

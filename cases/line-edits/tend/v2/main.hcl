@@ -3,6 +3,7 @@ file_block "internal_hosts" {
   marker  = "# {mark} internal hosts"
   content = <<-EOT
     10.0.0.20 db.internal
+    10.0.0.11 cache.internal
   EOT
 }
 

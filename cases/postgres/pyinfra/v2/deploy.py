@@ -1,7 +1,6 @@
 import os
 
 from pyinfra.operations import apt, files, postgres, systemd
-from pyinfra.operations.util import any_changed
 
 apt.packages(
     name="Install PostgreSQL",
@@ -20,17 +19,10 @@ settings = files.template(
     max_connections=80,
 )
 
-old_hba_rule = files.line(
-    name="Remove app's rule for 10.0.0.0/8",
+hba_rule = files.line(
+    name="Let app reach appdb from 10.0.0.0/8",
     path="/etc/postgresql/16/main/pg_hba.conf",
     line="^host appdb app 10.0.0.0/8 scram-sha-256$",
-    present=False,
-)
-
-hba_rule = files.line(
-    name="Let app reach appdb from 192.168.0.0/16",
-    path="/etc/postgresql/16/main/pg_hba.conf",
-    line="^host appdb app 192.168.0.0/16 scram-sha-256$",
 )
 
 systemd.service(
@@ -44,7 +36,7 @@ systemd.service(
     name="Reload PostgreSQL for the new pg_hba.conf",
     service="postgresql",
     reloaded=True,
-    _if=any_changed(old_hba_rule, hba_rule),
+    _if=hba_rule.did_change,
 )
 
 systemd.service(

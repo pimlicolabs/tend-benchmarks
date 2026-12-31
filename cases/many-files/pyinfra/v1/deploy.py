@@ -19,6 +19,7 @@ for n in SITES:
         user="root",
         group="root",
         mode="644",
+        create_remote_dir=False,
         # Not name=, which is the operation's own.
         site_name=site,
         port=9000 + n,

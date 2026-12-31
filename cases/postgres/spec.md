@@ -5,9 +5,8 @@
 Ubuntu's PostgreSQL 16 with an application role whose password is a secret
 taken from the environment, a database owned by that role, a `conf.d`
 drop-in whose settings need a restart, and a client-authentication rule in
-`pg_hba.conf` that needs only a reload. v2 adds a second database, raises
-`max_connections` and moves the authentication rule to another network,
-removing the old rule.
+`pg_hba.conf` that needs only a reload. v2 adds a second database and raises
+`max_connections`. Existing client access stays the same.
 
 ## v1
 
@@ -113,18 +112,10 @@ Applied to a host in the v1 state. Changes:
 
    and the server is restarted for it: the running server reports
    `max_connections` = `80`.
-3. **Removed:** the rule `host appdb app 10.0.0.0/8 scram-sha-256`: its
-   line is deleted from `pg_hba.conf` (`verify.sh` reads the rules
-   PostgreSQL parses, so it cannot tell a deleted line from a commented-out
-   one, but deleting is what is meant). It is replaced by
 
-   ```
-   host appdb app 192.168.0.0/16 scram-sha-256
-   ```
-
-   so the file again holds exactly eight rules: the distribution's seven
-   and this one. The server has loaded the new file: `app` can no longer
-   reach `appdb` from the host's `10.x` address (`no pg_hba.conf entry`).
+Keep the original client rule. A login from the host’s `10.x` address
+to `appdb` must still work. The new database accepts the same local
+password login over `127.0.0.1` as `appdb`.
 
 Unchanged from v1: the package, the service, the role `app`, its attributes
 and password, the database `appdb` and its owner, `listen_addresses`, and
@@ -168,9 +159,8 @@ satisfies it).
   last changed, that it runs with the drop-in's values, and that it loaded
   `pg_hba.conf` after that file last changed (modification times against
   `pg_postmaster_start_time()` and `pg_conf_load_time()`), so a file whose
-  content is already right must not be rewritten. In v1 and v2 both files
-  change in the same run and the restart covers both; reloading as well is
-  harmless.
+  content is already right must not be rewritten. On the first deploy the
+  restart covers both files. The v2 change affects only the drop-in.
 - **No validation step is required** before writing either file: their
   content is fixed by this spec, and PostgreSQL has no checker for a single
   drop-in or `pg_hba.conf` that a tool could run before writing.

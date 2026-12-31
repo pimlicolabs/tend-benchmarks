@@ -7,8 +7,7 @@ block of host entries added to `/etc/hosts`, a variable added to
 `/etc/environment` next to its `PATH` line, and the `UMASK` line of
 `/etc/login.defs` changed in place. The config states only its own lines;
 the rest of each file stays byte for byte as the image has it. v2 moves one
-host entry to a new address, removes the other, and changes the variable's
-value.
+host entry to a new address and changes the variable’s value.
 
 Everything below runs as root on the target. "root:root 0644" means owner
 root, group root, mode 0644. File contents are given exactly, between the
@@ -157,14 +156,13 @@ The v1 config edited. Applied to a host in the v1 state, it must leave:
    ```
    # BEGIN internal hosts
    10.0.0.20 db.internal
+   10.0.0.11 cache.internal
    # END internal hosts
    ```
 
    - `db.internal` moved: `getent hosts db.internal` resolves to
      `10.0.0.20`, and no line of the file holds `10.0.0.10` any more.
-   - **`cache.internal` removed**: no line of the file mentions
-     `cache.internal`, and `getent hosts cache.internal` finds nothing (the
-     lookup falls through to DNS, which has no such name).
+   - `cache.internal` still resolves to `10.0.0.11`.
    - The rest of the file is still the image's 15 lines, unchanged.
 
 2. **`APP_ENV=staging`** replaces `APP_ENV=production` in place; the file is

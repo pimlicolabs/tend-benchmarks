@@ -4,8 +4,8 @@ set -euo pipefail
 
 V=${1:?usage: reference.sh v1|v2}
 case $V in
-  v1) MAXC=50; NET=10.0.0.0/8; OLD_NET= ;;
-  v2) MAXC=80; NET=192.168.0.0/16; OLD_NET=10.0.0.0/8 ;;
+  v1) MAXC=50 ;;
+  v2) MAXC=80 ;;
   *) echo "usage: reference.sh v1|v2" >&2; exit 2 ;;
 esac
 
@@ -31,12 +31,8 @@ rm -f "$tmp"
 
 # pg_hba.conf: reload when it changes.
 reload=no
-if [ -n "$OLD_NET" ] && grep -qxF "host appdb app $OLD_NET scram-sha-256" "$HBA"; then
-  sed -i "\\|^host appdb app $OLD_NET scram-sha-256\$|d" "$HBA"
-  reload=yes
-fi
-if ! grep -qxF "host appdb app $NET scram-sha-256" "$HBA"; then
-  echo "host appdb app $NET scram-sha-256" >>"$HBA"
+if ! grep -qxF "host appdb app 10.0.0.0/8 scram-sha-256" "$HBA"; then
+  echo "host appdb app 10.0.0.0/8 scram-sha-256" >>"$HBA"
   reload=yes
 fi
 

@@ -1,5 +1,5 @@
 {
   "title": "Swap file, sysctl and limits",
-  "summary": "A 1 GiB swap file active and in fstab, kernel parameters set live and persisted in a sysctl.d file, and an open-files limit for every user; the drift is live-only (a parameter set by hand, swap turned off). v2 retunes two parameters, removes the third and raises the limit.",
-  "tags": ["swap", "sysctl", "limits", "live-state", "removal"]
+  "summary": "A 1 GiB swap file active and in fstab, kernel parameters set live and persisted in a sysctl.d file, and an open-files limit for every user; the drift is live-only (a parameter set by hand, swap turned off). v2 retunes two parameters and raises the limit.",
+  "tags": ["swap", "sysctl", "limits", "live-state"]
 }

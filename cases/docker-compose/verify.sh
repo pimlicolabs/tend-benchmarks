@@ -170,7 +170,7 @@ else
   fi
 
   if [ "$ver" = v2 ]; then
-    check "image $OLD_IMAGE removed" bash -c "! docker image inspect '$OLD_IMAGE'"
+    check "image $OLD_IMAGE available for rollback" docker image inspect "$OLD_IMAGE"
   fi
 fi
 
