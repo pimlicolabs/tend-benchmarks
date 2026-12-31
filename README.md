@@ -1,10 +1,22 @@
-# tend benchmarks
+# Configuration management benchmarks for tend, Ansible and pyinfra
 
-We compare [tend](https://github.com/pimlicolabs/tendctl), Ansible and
-pyinfra on Ubuntu 24.04. Thirteen configurations run on one host and one
-runs across three hosts with different roles. A fifteenth case deploys the
-same accounts to three hosts. Each tool gets the same requirements, fresh
-DigitalOcean droplets and the same independent verification script.
+[View the benchmark results](https://tendctl.dev/benchmarks/) or
+[compare the configs side by side](https://tendctl.dev/benchmarks/#configs).
+We measure how long [tend](https://tendctl.dev/), Ansible and pyinfra take
+to configure Ubuntu 24.04 servers, run again with nothing to change, repair
+drift and apply config edits. Seven edits add or update resources. Seven
+also remove something.
+
+Each tool runs on fresh DigitalOcean droplets. The same scripts check the
+result for all three tools. Fourteen cases exercise a full sequence of
+changes, including one on a fleet of three. A separate fleet case measures
+just the first deploy and a second apply across three hosts.
+
+See [what is measured](https://github.com/pimlicolabs/tend-benchmarks#what-is-measured)
+and the [caveats](https://github.com/pimlicolabs/tend-benchmarks#caveats)
+before drawing conclusions from the timings.
+
+## Run the benchmarks
 
 Needs `doctl` (authenticated), `uv`, `rsync`, `ssh` and Python 3.11+ on the
 machine that starts the run, and a clone of tend at the path in `bench.json`
@@ -25,8 +37,9 @@ new files as unmeasured.
 
 To benchmark another tend version, run
 `./bench run --tend-ref <ref> --label tend-<version>` and then `./bench site`.
-Use any git ref of the repository named in `bench.json` from v0.5.0 onward
-for the current configs. When you have several runs locally, the header
+The current configs need a tend ref that includes
+[package and port lists](https://github.com/pimlicolabs/tendctl/pull/123).
+When you have several runs locally, the header
 lets you select two to compare. Keep the implementations, droplet sizes
 and other tools' versions fixed to isolate the effect of a tend change.
 
@@ -45,7 +58,8 @@ it ran from, shown on the Runs page, so runs before and after the change
 are not mistaken for the same comparison.
 
 To preview the public site with existing results, run `./bench site --release`
-and serve `web/dist/` as above. Use a full clone of this repository and fetch
+and serve `web/dist/` as above. The release build uses Node.js to render the
+overview into HTML. Use a full clone of this repository and fetch
 the tags in the tend checkout named in `bench.json`. On a fresh checkout run
 `./bench tools install --tool ansible` first to count tasks in the current
 playbooks. The release build selects the last run of the highest measured

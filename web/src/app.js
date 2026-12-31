@@ -1,4 +1,4 @@
-{
+(() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // The columns of every table and chart. A second tend version, when one is
@@ -129,7 +129,13 @@ const EMPTY = ['noop_v1', 'noop_v2', 'check_clean'];
 const measured = () => D.cases.filter(c => RUN?.cases[c.id]);
 const byTool = f => TOOLS.map(t => f(t)).join('');
 const toolHeads = () => byTool(t => `<th class="n c-${t}" scope="col">${esc(NAME[t])}</th>`);
-const caseLink = (c, title = c.id) => `<a href="#case-${esc(c.id)}">${esc(title)}</a>`;
+// The release HTML links to the files used in the run until the viewer starts.
+const staticPage = typeof document === 'undefined';
+const repo = 'https://github.com/pimlicolabs/tend-benchmarks';
+const files = () => `${repo}/tree/${esc(RUN.bench_commit)}/cases`;
+const method = staticPage ? `${repo}#what-is-measured` : '#method';
+const caseURL = c => staticPage ? `${files()}/${esc(c.id)}` : `#case-${esc(c.id)}`;
+const caseLink = (c, title = c.id) => `<a href="${caseURL(c)}">${esc(title)}</a>`;
 const step = (c, t, key) => res(c.id, t)?.steps[key];
 
 // A stopped dry run has no usable count. It can still have shown a diff.
@@ -194,22 +200,23 @@ function timeCell(c, t, key) {
 }
 
 // Each tool gets the same cases, and each case the same weight in the median.
-function timings(cases) {
+function timings(cases, selection = ui) {
   const groups = scopeCases(cases);
-  const [scope, , cs] = groups.find(([k]) => k === ui.scope) || groups[0];
+  const [scope, , cs] = groups.find(([k]) => k === selection.scope) || groups[0];
   const keys = D.steps.filter(k => cs.some(c => TOOLS.some(t => step(c, t, k))));
   if (!keys.length) return '<p>No timed steps in this selection.</p>';
-  const key = keys.includes(ui.step) ? ui.step : keys[0];
-  const {common, values} = timeSummary(cs, key, ui.total);
+  const key = keys.includes(selection.step) ? selection.step : keys[0];
+  const {common, values} = timeSummary(cs, key, selection.total);
   const rows = cs.map(c => {
     const edit = c.fleet_of ? 'Deploy and repeat only' : c.tags.includes('removal') || !RUN.separate_preview ? 'Edit with removal' : 'Edit without removal';
     return `<tr><td>${caseLink(c, c.title)}<small>${edit}${!common.includes(c) ? ' · excluded from summary' : ''}</small></td>${byTool(t => `<td class="n">${timeCell(c, t, key)}</td>`)}</tr>`;
   }).join('');
-  return `<div class="controls">
+  const controls = staticPage ? '' : `<div class="controls">
     <label>Workload<select id="scope">${groups.map(([k, l, xs]) => `<option value="${k}" ${k === scope ? 'selected' : ''}>${l} (${xs.length})</option>`).join('')}</select></label>
     <label>Step<select id="step">${keys.map(k => `<option value="${k}" ${k === key ? 'selected' : ''}>${esc(STEP[k][0])}</option>`).join('')}</select></label>
-    <label>Summary<select id="aggregate"><option value="median">Median across cases</option><option value="sum" ${ui.total ? 'selected' : ''}>Sum across cases</option></select></label>
-  </div>
+    <label>Summary<select id="aggregate"><option value="median">Median across cases</option><option value="sum" ${selection.total ? 'selected' : ''}>Sum across cases</option></select></label>
+  </div>`;
+  return `${controls}
   <div class="timing-summary" aria-live="polite">
     <div><h3>${esc(STEP[key][0])}</h3><p class="note">${esc(STEP[key][1])}. ${common.length} of ${plural(cs.length, 'case')} included.</p></div>
     ${common.length ? `<div class="chart">${bars(values, secs)}</div>` : '<p>No case has a full set of comparable timings for this step.</p>'}
@@ -230,17 +237,33 @@ function timeSummary(cases, key, total = false) {
 }
 
 const regular = c => !c.fleet && !c.fleet_of && !c.tags?.includes('scale');
-const timeLink = key => `#times/regular/${key}/median`;
+const timeLink = (key, scope = 'regular') => `#times/${scope}/${key}/median`;
+const featuredSteps = [
+  ['apply_v2', 'Config edit'],
+  ['drift_fix', 'Drift repair'],
+  ['noop_v1', 'Repeat apply'],
+  ['apply_v1', 'First deploy'],
+];
+const otherSteps = {scale: 'apply_v2', fleet: 'apply_v1'};
+
+// Without JavaScript the same links open native disclosures for each
+// comparison. Keep the first table open and avoid nonfunctional selects.
+function timingViews(cases) {
+  if (!staticPage) return timings(cases);
+  const views = featuredSteps.map(([key, label]) => ['regular', key, label]);
+  for (const [scope, label] of scopeCases(cases)) {
+    if (otherSteps[scope]) views.push([scope, otherSteps[scope], label]);
+  }
+  return views.map(([scope, key, label]) => {
+    const section = `<div id="${timeLink(key, scope).slice(1)}">${timings(cases, {scope, step: key})}</div>`;
+    return key === ui.step && scope === ui.scope ? section : `<details><summary>${label}</summary>${section}</details>`;
+  }).join('');
+}
 
 // All bars in this table share a zero baseline and a single scale.
 function performance(cases) {
   const cs = cases.filter(regular);
-  const rows = [
-    ['apply_v2', 'Config edit'],
-    ['drift_fix', 'Drift repair'],
-    ['noop_v1', 'Repeat apply'],
-    ['apply_v1', 'First deploy'],
-  ].map(([key, label]) => ({key, label, ...timeSummary(cs, key)}));
+  const rows = featuredSteps.map(([key, label]) => ({key, label, ...timeSummary(cs, key)}));
   const edit = rows[0];
   const ready = !SEL.cmp && cs.length > 0 && edit.common.length === cs.length
     && RUN.expected && RUN.completed === RUN.expected && RUN.separate_preview;
@@ -248,15 +271,15 @@ function performance(cases) {
   const table = rows.filter(row => row.common.length).map(({key, label, values, common}) => `
     <tr><th scope="row"><a href="${timeLink(key)}">${label}</a><small>${plural(common.length, 'case')}</small></th>${byTool(t => `
       <td><span>${secs(values[t])}</span><div class="track" aria-hidden="true"><div class="fill t-${t}" style="width:${100 * values[t] / max}%"></div></div></td>`)}</tr>`).join('');
-  const other = scopeCases(cases).filter(([id]) => id === 'scale' || id === 'fleet')
-    .map(([id, label]) => `<a href="#times/${id}/${id === 'scale' ? 'apply_v2' : 'apply_v1'}/median">${label}</a>`);
+  const other = scopeCases(cases).filter(([id]) => otherSteps[id])
+    .map(([id, label]) => `<a href="${timeLink(otherSteps[id], id)}">${label}</a>`);
   const board = table ? `<div class="board">
     <div class="titlebar">Single host · median time</div>
     <div class="highlights">
       <div class="scroll"><table aria-label="Median time per single-host task">
         <thead><tr><th>Task</th>${toolHeads()}</tr></thead><tbody>${table}</tbody>
       </table></div>
-      <p>Each case ran ${plural(RUN.reps, 'time')}. Repeat times include only cases where all tools reported zero changes. <a href="#method">How we tested</a></p>
+      <p>Each case ran ${plural(RUN.reps, 'time')}. Repeat times include only cases where all tools reported zero changes. <a href="${method}">How we tested</a></p>
       ${other.length ? `<div class="other-times">Other workloads ${other.join('')}</div>` : ''}
     </div>
   </div>` : '';
@@ -283,7 +306,7 @@ function performance(cases) {
     <div class="summary">
       <div><p class="eyebrow">Linux configuration benchmarks</p><h1>${title}</h1></div>
       <p class="lead">${lead}</p>
-      <div class="actions"><a href="${ready ? timeLink(edit.key) : '#times'}">${ready ? 'Compare edits' : 'Compare times'}</a><a href="#configs">Read configs</a></div>
+      <div class="actions"><a href="${ready ? timeLink(edit.key) : '#times'}">${ready ? 'Compare edits' : 'Compare times'}</a><a href="${staticPage ? files() : '#configs'}">Read configs</a></div>
       <div class="legend">${byTool(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`)}</div>
     </div>
     ${board}
@@ -303,7 +326,7 @@ function instanceExample(cases) {
       <h2>Retire a service by deleting one line</h2>
       <p>Remove <code>beta</code> from the instance map. On the next apply, tend uses its saved state to stop the service and remove its systemd unit, account, files and directory.</p>
       <p>The Ansible and pyinfra configs specify what to remove. The full edit also adds <code>delta</code>, moves <code>gamma</code> to another port and changes the shared service unit.</p>
-      <a href="#case-app-instances/diff">Compare the three edits →</a>
+      <a href="${caseURL(c)}${staticPage ? '' : '/diff'}">Compare the three edits →</a>
     </div>
     <div>
       <div class="file"><div class="fh"><code>main.hcl</code><span>tend · instance map</span></div>${diffBlock(hunk)}</div>
@@ -319,7 +342,7 @@ function instanceExample(cases) {
 function overview() {
   const cs = measured();
   if (!cs.length) return `<section class="band wrap"><h1>tend, Ansible and pyinfra</h1>
-    <p class="lead">No measurements yet. <a href="#configs">Compare the configurations</a> or read <a href="#method">how to run the benchmarks</a>.</p></section>`;
+    <p class="lead">No measurements yet. <a href="${staticPage ? files() : '#configs'}">Compare the configurations</a> or read <a href="${method}">how to run the benchmarks</a>.</p></section>`;
   const edits = cs.filter(c => !c.fleet_of);
   const removed = edits.filter(c => c.tags.includes('removal')).length;
   const env = RUN.environment;
@@ -340,9 +363,9 @@ function overview() {
   <section id="times" class="band"><div class="wrap">
     <p class="eyebrow">Wall time</p><h2>How long did it take?</h2>
     <p class="lead">${RUN.separate_preview ? 'Fresh previews and first deploys start on independently prepared hosts.' : 'First deploys here used the preview host, except in the deploy-only fleet case.'} The 100-file and three-host cases have separate views. ${mix}</p>
-    <div id="timings">${timings(cs)}</div>
-    <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs. <a href="#method">How we tested</a></p>
-    <p class="meta"><a href="#runs">${esc(RUN.id)}</a> · ${esc(env.image)} · ${esc(env.target_size)} · ${esc(env.region)} · ${RUN.lanes} lanes · ${RUN.expected ? `${RUN.completed}/${RUN.expected} scenarios completed` : 'run in progress'}${esc(reusedNote(RUN))}</p>
+    <div id="timings">${timingViews(cs)}</div>
+    <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs. <a href="${method}">How we tested</a></p>
+    <p class="meta"><a href="${staticPage ? 'data.json' : '#runs'}">${esc(RUN.id)}</a> · ${esc(env.image)} · ${esc(env.target_size)} · ${esc(env.region)} · ${RUN.lanes} lanes · ${RUN.expected ? `${RUN.completed}/${RUN.expected} scenarios completed` : 'run in progress'}${esc(reusedNote(RUN))}</p>
   </div></section>
   <section class="band figures"><div class="wrap">
     <p class="eyebrow">Verification</p><h2>What did each tool get right?</h2>
@@ -355,9 +378,9 @@ function overview() {
   </div></section>
   <section class="band"><div class="wrap">
     <p class="eyebrow">Implementation</p><h2>What did we write?</h2>
-    <p class="lead">These counts describe the code. Each <a href="#cases">case</a> explains which settings the tool manages directly and which need scripts. Explicit absence is a desired state, just like presence.</p>
+    <p class="lead">These counts describe the code. Each <a href="${staticPage ? files() : '#cases'}">case</a> explains which settings the tool manages directly and which need scripts. Explicit absence is a desired state, just like presence.</p>
     <div class="metrics">${metrics}</div>
-    <p class="note caveat">Line counts include Ansible task names and skip comments. Command counts include read-only Ansible probes and omit pyinfra facts. <a href="#configs">Read the configs and edits side by side</a>.</p>
+    <p class="note caveat">Line counts include Ansible task names and skip comments. Command counts include read-only Ansible probes and omit pyinfra facts. <a href="${staticPage ? files() : '#configs'}">Read the configs and edits side by side</a>.</p>
   </div></section>`;
 }
 
@@ -681,7 +704,7 @@ function runsView() {
 }
 
 function methodView() {
-  return `<section class="band"><div class="wrap"><h1>How we tested</h1>${md(D.method.replace(/^# tend benchmarks\n/, ''))}</div></section>`;
+  return `<section class="band"><div class="wrap"><h1>How we tested</h1>${md(D.method.replace(/^# .+\n/, ''))}</div></section>`;
 }
 
 function render() {
@@ -800,6 +823,14 @@ function keepRun() {
   history.replaceState(null, '', url);
 }
 
+if (staticPage) {
+  D = require('./data.json');
+  setRuns(newestRun(), null);
+  process.stdout.write(overview());
+  return;
+}
+
+if (!$('#app').firstElementChild) $('#app').innerHTML = '<div class="wrap"><p class="lead">Loading results…</p></div>';
 $('#app').addEventListener('change', e => {
   const {id, value} = e.target;
   if (id === 'scope') {
@@ -838,7 +869,6 @@ function jump() {
     : (id === 'times' || id.startsWith('configs-')) && document.getElementById(id);
   if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
 }
-addEventListener('hashchange', () => { render(); jump(); });
 
 // Column heads stick below the header, whose height depends on how it wraps.
 const headSize = new ResizeObserver(() => {
@@ -862,8 +892,10 @@ fetch('data.json').then(r => r.json()).then(d => {
   }
   const params = new URLSearchParams(location.search);
   select(runById(params.get('run')) || newestRun() || null, runById(params.get('compare')));
-  $('#gen').textContent = `Built ${D.generated}.`;
+  $('#gen').textContent = ` · Built ${D.generated}.`;
   render();
+  $('.top').hidden = false;
+  addEventListener('hashchange', () => { render(); jump(); });
   jump();
   // The web fonts move everything once they load: go there again, unless the
   // reader has moved on.
@@ -872,6 +904,8 @@ fetch('data.json').then(r => r.json()).then(d => {
   document.fonts.ready.then(() => requestAnimationFrame(() => { if (still) jump(); }));
 }).catch(err => {
   console.error(err);
-  $('#app').innerHTML = '<div class="wrap band"><p class="lead">Could not load benchmark results. <a href="">Try again</a>.</p></div>';
+  const message = 'Could not load the interactive viewer. <a href="">Try again</a>.';
+  if ($('#app .matrix')) $('#gen').innerHTML = ' · ' + message;
+  else $('#app').innerHTML = `<div class="wrap band"><p class="lead">${message}</p></div>`;
 });
-}
+})();
