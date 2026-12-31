@@ -1,4 +1,4 @@
-{
+(() => {
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // The columns of every table and chart. A second tend version, when one is
@@ -141,7 +141,11 @@ function md(src) {
 }
 
 // --- views ---
-function overview() {
+function overview(staticPage = false) {
+  // The release HTML links to the exact files we ran until the viewer starts.
+  const repo = 'https://github.com/pimlicolabs/tend-benchmarks';
+  const files = staticPage ? `${repo}/tree/${esc(RUN.bench_commit)}/cases` : '';
+  const caseLink = id => files ? `${files}/${esc(id)}` : `#case-${esc(id)}`;
   const cs = single();
   const lines = totals((c, t) => sv(c, t, 'lines'), cs);
   const edit = totals((c, t) => sv(c, t, 'v2_diff'), cs);
@@ -194,14 +198,14 @@ function overview() {
     const ls = per(t => c.fleet_of ? null : sv(c, t, 'lines'));
     const ps = per(t => { const s = propScore(c.id, t); return s ? s.pass : null; });
     const tot = TOOLS.map(t => propScore(c.id, t)).find(Boolean);
-    return `<tr><td><a href="#case-${esc(c.id)}">${esc(c.title || c.id)}</a></td>${cell(ls, num)}${stepCell(c, 'apply_v1')}${stepCell(c, 'noop_v1')}${stepCell(c, 'apply_v2')}${cell(ps, x => tot ? `${x}/${tot.total}` : x, false)}</tr>`;
+    return `<tr><td><a href="${caseLink(c.id)}">${esc(c.title || c.id)}</a></td>${cell(ls, num)}${stepCell(c, 'apply_v1')}${stepCell(c, 'noop_v1')}${stepCell(c, 'apply_v2')}${cell(ps, x => tot ? `${x}/${tot.total}` : x, false)}</tr>`;
   }).join('');
 
   const gaps = TOOLS.map(t => {
     const g = [];
     cs.forEach(c => (c.tools[t] && c.tools[t].notes && c.tools[t].notes.gaps || []).forEach(x => g.push({...x, c})));
     if (!g.length) return '';
-    return `<div><h3 class="c-${t}">${NAME[t]} <span class="note">· ${g.length}</span></h3><ul class="plain">${g.map(x => `<li>${esc(firstSentence(x.missing))} <a href="#case-${esc(x.c.id)}">${esc(x.c.id)}</a></li>`).join('')}</ul></div>`;
+    return `<div><h3 class="c-${t}">${NAME[t]} <span class="note">· ${g.length}</span></h3><ul class="plain">${g.map(x => `<li>${esc(firstSentence(x.missing))} <a href="${caseLink(x.c.id)}">${esc(x.c.id)}</a></li>`).join('')}</ul></div>`;
   }).join('');
 
   return `
@@ -214,7 +218,7 @@ function overview() {
       <p class="lead">${RUN
         ? `We ran the same ${cs.length} configurations on fresh Ubuntu hosts. Each tool had to deploy them, repair hand edits and remove resources when the config changed.`
         : 'Compare the same server configurations in all three tools. No runs have been recorded yet.'}</p>
-      <div class="actions"><a href="#configs">Compare configs</a><a href="#method">How we tested</a></div>
+      <div class="actions"><a href="${files || '#configs'}">Compare configs</a><a href="${files ? repo + '#what-is-measured' : '#method'}">How we tested</a></div>
       <div class="legend">${TOOLS.map(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`).join('')}</div>
     </div>
     <div class="board">
@@ -560,7 +564,7 @@ function runsView() {
 }
 
 function methodView() {
-  return `<section class="band"><div class="wrap"><h1>How we tested</h1>${md(D.method.replace(/^# tend benchmarks\n/, ''))}</div></section>`;
+  return `<section class="band"><div class="wrap"><h1>How we tested</h1>${md(D.method.replace(/^# .+\n/, ''))}</div></section>`;
 }
 
 function render() {
@@ -667,6 +671,15 @@ function keepRun() {
   history.replaceState(null, '', url);
 }
 
+// Reuse the browser's renderer and aggregation rules at publication time.
+if (typeof document === 'undefined') {
+  D = require('./data.json');
+  setRuns(newestRun(), null);
+  process.stdout.write(overview(true));
+  return;
+}
+
+if (!$('#app').firstElementChild) $('#app').innerHTML = '<div class="wrap"><p class="lead">Loading results…</p></div>';
 $('#app').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]');
   if (b) {
@@ -689,7 +702,6 @@ function jump() {
   const at = location.hash.startsWith('#configs-') && document.getElementById(decodeURIComponent(location.hash.slice(1)));
   if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
 }
-addEventListener('hashchange', () => { render(); jump(); });
 
 // Column heads stick below the header, whose height depends on how it wraps.
 const headSize = new ResizeObserver(() => {
@@ -713,8 +725,10 @@ fetch('data.json').then(r => r.json()).then(d => {
   }
   const params = new URLSearchParams(location.search);
   select(runById(params.get('run')) || newestRun() || null, runById(params.get('compare')));
-  $('#gen').textContent = `Built ${D.generated}.`;
+  $('#gen').textContent = ` · Built ${D.generated}.`;
   render();
+  $('.top').hidden = false;
+  addEventListener('hashchange', () => { render(); jump(); });
   jump();
   // The web fonts move everything once they load: go there again, unless the
   // reader has moved on.
@@ -723,6 +737,8 @@ fetch('data.json').then(r => r.json()).then(d => {
   document.fonts.ready.then(() => requestAnimationFrame(() => { if (still) jump(); }));
 }).catch(err => {
   console.error(err);
-  $('#app').innerHTML = '<div class="wrap band"><p class="lead">Could not load benchmark results. <a href="">Try again</a>.</p></div>';
+  const message = 'Could not load the interactive viewer. <a href="">Try again</a>.';
+  if ($('#app .matrix')) $('#gen').innerHTML = ' · ' + message;
+  else $('#app').innerHTML = `<div class="wrap band"><p class="lead">${message}</p></div>`;
 });
-}
+})();

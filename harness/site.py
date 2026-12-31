@@ -265,6 +265,14 @@ def build(release=False):
     shutil.copytree(SRC, DIST)
     with open(os.path.join(DIST, "data.json"), "w") as f:
         json.dump(data, f, separators=(",", ":"))
+    if release:
+        overview = subprocess.check_output(["node", "app.js"], cwd=DIST, text=True)
+        page = os.path.join(DIST, "index.html")
+        template = _read(page)
+        if "<!-- overview -->" not in template or not overview:
+            raise ValueError("missing benchmark overview or insertion point")
+        with open(page, "w", encoding="utf-8") as f:
+            f.write(template.replace("<!-- overview -->", overview))
     return data
 
 
