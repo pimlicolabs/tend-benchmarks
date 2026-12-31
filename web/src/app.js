@@ -246,7 +246,7 @@ function overview() {
       <div><p class="eyebrow">Linux configuration benchmarks</p>
         <h1>tend, Ansible and pyinfra</h1></div>
       <p class="lead">We ran ${plural(cs.length, 'case')} on Ubuntu hosts, with ${plural(RUN.reps, 'repetition')} per tool. ${mix}</p>
-      <div class="actions"><a href="#configs">Compare configs</a><a href="#method">How we tested</a></div>
+      <div class="actions"><a href="#times">Compare times</a><a href="#configs">Read configs</a></div>
       <div class="legend">${byTool(t => `<span class="c-${t}">${esc(NAME[t])} ${esc(versionOf(t))}</span>`)}</div>
     </div>
     <div class="board">
@@ -265,13 +265,13 @@ function overview() {
       ${group('Did a repeat change anything?', 'We applied each config a second time and counted runs that reported zero changes.', REPEATS, 'Zero changes')}
       ${group('Did the preview finish?', 'We also checked for empty plans on clean hosts. The last row compares change counts before and after drift when both plans finished.', PREVIEWS, 'Dry runs')}
     </div>
-    <p class="note caveat">Links identify exceptions. A stopped preview can show a partial diff. A completed preview can miss changes. Only the applies above have independent host checks.</p>
+    <p class="note caveat">Links identify exceptions. A stopped preview can show a partial diff. A completed preview can miss changes. Only first deploys, repairs and edits have independent host checks.</p>
   </div></section>
-  <section class="band"><div class="wrap">
+  <section id="times" class="band"><div class="wrap">
     <p class="eyebrow">Wall time</p><h2>How long did it take?</h2>
     <p class="lead">${RUN.separate_preview ? 'Fresh previews and first deploys start on independently prepared hosts.' : 'First deploys here used the preview host, except in the deploy-only fleet case.'} The 100-file and three-host cases have their own views. ${RUN.separate_preview ? 'Filter edits by whether they remove a resource. Each group contains different tasks.' : ''}</p>
     <div id="timings">${timings(cs)}</div>
-    <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs.</p>
+    <p class="note caveat">Each row shows the median and range of eligible times. The summary uses a case only when every tool has all repetitions for the step. Verification time is excluded. Small differences can be noise on shared CPUs. <a href="#method">How we tested</a></p>
     <p class="meta"><a href="#runs">${esc(RUN.id)}</a> · ${esc(env.image)} · ${esc(env.target_size)} · ${esc(env.region)} · ${RUN.lanes} lanes · ${RUN.expected ? `${RUN.completed}/${RUN.expected} scenarios completed` : 'run in progress'}${esc(reusedNote(RUN))}</p>
   </div></section>
   <section class="band figures"><div class="wrap">
@@ -607,6 +607,15 @@ function methodView() {
 
 function render() {
   let h = decodeURIComponent(location.hash.slice(1)) || 'overview';
+  if (h === 'times' || h.startsWith('times/')) {
+    const [, scope, key, aggregate] = h.split('/');
+    if (scope) {
+      ui.scope = scope;
+      ui.step = key || 'apply_v1';
+      ui.total = aggregate === 'sum';
+    }
+    h = 'overview';
+  }
   if (h === 'compare' && D.runs.length < 2) {
     h = 'overview';
     history.replaceState(null, '', '#overview');
@@ -718,6 +727,9 @@ $('#app').addEventListener('change', e => {
   else if (id === 'aggregate') ui.total = value === 'sum';
   else return;
   $('#timings').innerHTML = timings(measured());
+  // A shared link opens the same table, including its workload and summary.
+  const path = ['times', $('#scope').value, $('#step').value, $('#aggregate').value];
+  history.replaceState(null, '', '#' + path.join('/'));
   document.getElementById(id)?.focus({preventScroll: true});
 });
 $('#app').addEventListener('click', e => {
@@ -737,9 +749,9 @@ $('#cmp').addEventListener('change', e => {
   // the Compare page needs two versions
   if (!SEL.cmp && location.hash === '#compare') location.hash = 'overview'; else render();
 });
-// To the case the address names, or to the top.
 function jump() {
-  const at = location.hash.startsWith('#configs-') && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const id = decodeURIComponent(location.hash.slice(1)).split('/')[0];
+  const at = (id === 'times' || id.startsWith('configs-')) && document.getElementById(id);
   if (at) at.scrollIntoView(); else window.scrollTo(0, 0);
 }
 addEventListener('hashchange', () => { render(); jump(); });
