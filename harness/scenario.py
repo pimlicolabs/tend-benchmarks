@@ -1,6 +1,8 @@
 """One benchmark scenario: one tool, one case, on freshly prepared host(s).
 
-Single-host cases run these steps, in order, timing each tool run:
+In a benchmark run the preview and the deploy use independently prepared
+targets. Authoring can run both phases in one command on the same hosts.
+Single-host cases time each tool command:
 
   check_fresh   dry run of v1 on the fresh host (tend plan, ansible --check,
                 pyinfra --dry): can the tool preview a first deploy?
@@ -144,6 +146,13 @@ def drift_all(case, hosts):
     return ok, "\n".join(outs), (visible if ok else None)
 
 
+def drift_signal(clean, after):
+    """Did a completed plan grow relative to its own clean baseline?"""
+    if not all(step and step["ok"] and step.get("changes") is not None for step in (clean, after)):
+        return None
+    return after["changes"] > clean["changes"]
+
+
 class Scenario:
     def __init__(self, tool, case, hosts, logdir=None, timeout=None):
         self.tool = tools.get(tool)
@@ -183,13 +192,15 @@ class Scenario:
               + (f" verify={step['verify']['ok']}" if "verify" in step else ""), flush=True)
         return step
 
-    def run(self):
+    def run(self, phase="all"):
+        if phase == "preview" and self.fleet:
+            raise ValueError("a fleet_of case has no preview")
         started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         before = (steal(), [steal(h) for h in self.hosts])
-        if self.fleet:
-            self._fleet()
-        else:
-            self._single()
+        if not self.fleet and phase != "deploy":
+            self._step("check_fresh", "check", "v1")
+        if phase != "preview":
+            self._deploy()
         after = (steal(), [steal(h) for h in self.hosts])
         return {"case": self.case, "tool": self.tool.name, "tool_version": self.tool.version(),
                 "hosts": self.hosts, "started": started, "steps": self.steps,
@@ -197,36 +208,35 @@ class Scenario:
                 "steal_pct": {"controller": steal_pct(before[0], after[0]),
                               "targets": [steal_pct(a, b) for a, b in zip(before[1], after[1])]}}
 
-    def _fleet(self):
+    def _deploy(self):
         a = self._step("apply_v1", "apply", "v1", verify_after="v1")
-        if a["ok"]:
-            self._step("noop_v1", "apply", "v1")
-
-    def _single(self):
-        self._step("check_fresh", "check", "v1")
-        a = self._step("apply_v1", "apply", "v1", verify_after="v1")
-        if not a["ok"]:
+        if not a.get("verify", {}).get("ok"):
             return
         self._step("noop_v1", "apply", "v1")
+        if self.fleet:
+            return
         clean = self._step("check_clean", "check", "v1")
         ok, out, visible = drift_all(self.case, self.hosts)
         self._log("drift", out)
         self.steps.append({"name": "drift", "kind": "drift", "ok": ok, "visible": visible,
                            **({} if ok else {"output_tail": _tail(out)})})
-        if not ok:
-            # drift.sh itself failed: a harness problem, not the tool's
-            self.error = "drift.sh failed"
+        if not ok or not visible:
+            self.error = "drift.sh failed" if not ok else "verify.sh could not see the drift"
             return
         c = self._step("drift_check", "check", "v1")
-        base = clean["changes"] if clean["ok"] and clean["changes"] is not None else 0
-        c["detected"] = bool(c["ok"] and c["changes"] is not None and c["changes"] > base)
-        self._step("drift_fix", "apply", "v1", verify_after="v1")
-        self._step("apply_v2", "apply", "v2", verify_after="v2")
-        self._step("noop_v2", "apply", "v2")
+        # An interrupted dry run may have shown a diff before it stopped.
+        # Without both counts we cannot say whether the plan grew.
+        c["detected"] = drift_signal(clean, c)
+        fixed = self._step("drift_fix", "apply", "v1", verify_after="v1")
+        if not fixed.get("verify", {}).get("ok"):
+            return
+        edit = self._step("apply_v2", "apply", "v2", verify_after="v2")
+        if edit.get("verify", {}).get("ok"):
+            self._step("noop_v2", "apply", "v2")
 
 
 def summarize(result):
-    """Per-scenario pass/fail properties, for humans and agents."""
+    """Per-scenario properties. None means the pair of previews cannot be compared."""
     s = {x["name"]: x for x in result["steps"]}
     out = {}
     if "apply_v1" in s:
@@ -236,7 +246,7 @@ def summarize(result):
     if "check_clean" in s:
         out["clean_check_empty"] = s["check_clean"]["ok"] and s["check_clean"]["changes"] == 0
     if "drift_check" in s:
-        out["drift_detected"] = s["drift_check"].get("detected", False)
+        out["drift_detected"] = s["drift_check"].get("detected")
     if "drift_fix" in s:
         out["drift_fixed"] = s["drift_fix"]["ok"] and s["drift_fix"].get("verify", {}).get("ok", False)
     if "apply_v2" in s:

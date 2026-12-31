@@ -112,13 +112,13 @@ def cmd_scenario(a):
             t.start()
         for t in threads:
             t.join()
-    r = scenario.Scenario(a.tool, a.case, hosts, logdir=a.logdir).run()
+    r = scenario.Scenario(a.tool, a.case, hosts, logdir=a.logdir).run(a.phase)
     r["summary"] = scenario.summarize(r)
     if a.json:
         with open(a.json, "w") as f:
             f.write(scenario.dump(r))
     print(json.dumps(r["summary"], indent=2))
-    sys.exit(0 if all(r["summary"].values()) else 1)
+    sys.exit(0 if not r.get("error") and all(r["summary"].values()) else 1)
 
 
 def cmd_ssh(a):
@@ -215,6 +215,8 @@ def main(argv=None):
     s.add_argument("tool", choices=tools.TOOL_NAMES)
     s.add_argument("case")
     s.add_argument("hosts", help="dev droplet name(s) or address(es), comma-separated")
+    s.add_argument("--phase", choices=["all", "preview", "deploy"], default="all",
+                   help="fresh preview only, deploy and subsequent steps, or both on the same hosts")
     s.add_argument("--reset", action="store_true", help="rebuild the dev droplet(s) first")
     s.add_argument("--json", help="write the full result here")
     s.add_argument("--logdir", help="write each step's tool output here")
